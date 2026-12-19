@@ -136,20 +136,31 @@ class InsertQ {
   returning() { return this.exec(); }
   async exec(): Promise<Row[]> {
     const db = await getDb();
-    const inserted: Row[] = [];
-    for (const raw of this.vals) {
-      const row = encode(this.table, raw);
-      if (this.conflictNothing) {
-        const existing = await allRows(this.table);
+    let rows = this.vals.map((raw) => encode(this.table, raw));
+    if (this.conflictNothing && rows.length) {
+      const existing = await allRows(this.table);
+      rows = rows.filter((row) => {
         const keyCols = ["key", "token", "identifier"].filter((c) => row[c] !== null && row[c] !== undefined);
-        if (existing.some((e) => keyCols.some((c) => e[c] === row[c]))) continue;
-      }
-      if (row.id === null || row.id === undefined) row.id = await nextId(this.table);
-      if (db) await db.collection(this.table).insertOne({ ...row });
-      else memRows(this.table).push({ ...row });
-      inserted.push(decode(this.table, row));
+        return !existing.some((e) => keyCols.some((c) => e[c] === row[c]));
+      });
     }
-    return inserted;
+    const needIds = rows.filter((r) => r.id === null || r.id === undefined);
+    if (needIds.length) {
+      if (db) {
+        const res = await db.collection("ne__counters").findOneAndUpdate(
+          { _id: this.table as any }, { $inc: { seq: needIds.length } },
+          { upsert: true, returnDocument: "after" });
+        let seq = ((res as any)?.seq ?? needIds.length) - needIds.length;
+        for (const r of needIds) r.id = ++seq;
+      } else {
+        for (const r of needIds) r.id = await nextId(this.table);
+      }
+    }
+    if (rows.length) {
+      if (db) await db.collection("ne_" + this.table).insertMany(rows.map((r) => ({ ...r })));
+      else memRows(this.table).push(...rows.map((r) => ({ ...r })));
+    }
+    return rows.map((r) => decode(this.table, r));
   }
   then(res: any, rej: any) { return this.exec().then(res, rej); }
 }
@@ -165,7 +176,7 @@ class UpdateQ {
     for (const [k, v] of Object.entries(this.patch)) patch[k] = v instanceof Date ? v.getTime() : v;
     const rows = (await allRows(this.table)).filter((r) => matches(r, this.cond));
     for (const r of rows) {
-      if (db) await db.collection(this.table).updateOne({ id: r.id }, { $set: patch });
+      if (db) await db.collection("ne_" + this.table).updateOne({ id: r.id }, { $set: patch });
       else Object.assign(memRows(this.table).find((x) => x.id === r.id) ?? {}, patch);
     }
     return rows.map((r) => decode(this.table, { ...r, ...patch }));
@@ -181,7 +192,7 @@ class DeleteQ {
     const db = await getDb();
     const rows = (await allRows(this.table)).filter((r) => matches(r, this.cond));
     if (db) {
-      if (rows.length) await db.collection(this.table).deleteMany({ id: { $in: rows.map((r) => r.id) } });
+      if (rows.length) await db.collection("ne_" + this.table).deleteMany({ id: { $in: rows.map((r) => r.id) } });
     } else {
       const keep = memRows(this.table).filter((r) => !matches(r, this.cond));
       mem.set(this.table, keep);
