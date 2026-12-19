@@ -345,18 +345,22 @@ async function ensureBigSeed(ctx: Ctx) {
   // 1) Normalize pre-existing questions: SSC/HSC/Admission only, standard
   //    source tags, topic/subtopic filled, no more "নমুনা" dummy feel.
   const existing = await db.select().from(schema.questions);
+  const normalizeJobs: (() => Promise<unknown>)[] = [];
   for (const q of existing) {
     const track = q.track === "BCS & Jobs" ? "Admission"
       : q.track === "Class 6-8" ? "SSC"
       : q.track === "English Medium" ? "HSC" : q.track;
     const sources = [...new Set(parseArr(q.sources).map((s) => SOURCE_RENAME[s] ?? s))];
     const [topic, subtopic] = CHAPTER_TOPIC[q.chapter] ?? [q.chapter || "মূল ধারণা", "মূল ধারণা"];
-    await db.update(schema.questions).set({
+    normalizeJobs.push(() => db.update(schema.questions).set({
       track, sources: JSON.stringify(sources),
       topic: q.topic || topic, subtopic: q.subtopic || subtopic,
       tags: q.tags && q.tags !== "[]" ? q.tags : JSON.stringify([topic, subtopic]),
       isSample: 0,
-    }).where(eq(schema.questions.id, q.id));
+    }).where(eq(schema.questions.id, q.id)));
+  }
+  for (let i = 0; i < normalizeJobs.length; i += 50) {
+    await Promise.all(normalizeJobs.slice(i, i + 50).map((j) => j()));
   }
 
   // 2) Insert the generated 900+ original questions (once).
