@@ -109,10 +109,12 @@ function condToFilter(cond?: Cond | AndCond | null): Row {
   if (cond.kind === "and") return Object.assign({}, ...cond.parts.map((p) => condToFilter(p)));
   return { [cond.col]: cond.value instanceof Date ? cond.value.getTime() : cond.value };
 }
-async function findRows(table: string, cond?: Cond | AndCond | null): Promise<Row[]> {
+async function findRows(table: string, cond?: Cond | AndCond | null, limit?: number | null): Promise<Row[]> {
   const db = await getDb();
-  if (!db) return memRows(table).filter((r) => matches(r, cond)).map((r) => ({ ...r }));
-  const docs = await db.collection("ne_" + table).find(condToFilter(cond)).toArray();
+  if (!db) return memRows(table).filter((r) => matches(r, cond)).slice(0, limit ?? undefined).map((r) => ({ ...r }));
+  let cur = db.collection("ne_" + table).find(condToFilter(cond));
+  if (limit) cur = cur.limit(limit);
+  const docs = await cur.toArray();
   return docs.map(({ _id, ...rest }: any) => rest as Row);
 }
 
@@ -124,7 +126,7 @@ class SelectQ {
   orderBy(...o: any[]) { this.orders = o.filter(Boolean); return this; }
   limit(n: number) { this.lim = n; return this; }
   async exec(): Promise<Row[]> {
-    let rows = await findRows(this.table, this.cond);
+    let rows = await findRows(this.table, this.cond, this.orders.length ? null : this.lim);
     for (const o of [...this.orders].reverse()) {
       rows.sort((a, b) => {
         const av = a[o.col], bv = b[o.col];

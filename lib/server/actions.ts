@@ -127,7 +127,9 @@ const SEED: Seed[] = [
   ["বাংলাদেশের সংবিধান কার্যকর হয় কবে?", ["26 মার্চ 1971", "16 ডিসেম্বর 1972", "4 নভেম্বর 1972", "10 জানুয়ারি 1972"], 1, "সংবিধান গৃহীত হয় 4 নভেম্বর 1972, কার্যকর হয় 16 ডিসেম্বর 1972।", ["ঢাকা বিশ্ববিদ্যালয়"], "book", "", "সাধারণ জ্ঞান", "সংবিধান", 2023, "medium", "BCS & Jobs"],
 ];
 
+let seedDone = false;
 async function ensureSeed(ctx: Ctx) {
+  if (seedDone) return;
   const db = ctx.db<typeof schema>();
   // Only a non-privileged demo student is seeded. The first admin is created
   // through the one-time setup flow (createFirstAdmin) so no known-credential
@@ -238,6 +240,7 @@ async function ensureSeed(ctx: Ctx) {
   await ensureBigSeed(ctx);
   await ensureDhakaChem2025(ctx);
   await ensureRajshahiChem2025(ctx);
+  seedDone = true;
 }
 
 // Dhaka Board 2025 HSC Chemistry 1st Paper: 25 real board MCQs from the
