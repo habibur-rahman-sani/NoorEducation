@@ -276,8 +276,15 @@ class DeleteQ {
   then(res: any, rej: any) { return this.exec().then(res, rej); }
 }
 
+async function countRows(table: string, cond?: Cond | AndCond | null): Promise<number> {
+  const db = await getDb();
+  if (!db) return memRows(table).filter((r) => matches(r, cond)).length;
+  return db.collection("ne_" + table).countDocuments(condToFilter(cond));
+}
+
 export function makeDb() {
   return {
+    count: (t: any, cond?: any) => countRows(t.__table, cond),
     select: (_fields?: any) => new SelectQ(),
     insert: (t: any) => new InsertQ(t.__table),
     update: (t: any) => new UpdateQ(t.__table),

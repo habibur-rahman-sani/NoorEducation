@@ -2822,10 +2822,11 @@ export const Actions = {
     async handler(ctx, args) {
       await ensureSeed(ctx);
       const db = ctx.db<typeof schema>();
-      const [qs, us, ats, site, user] = await Promise.all([
-        db.select().from(schema.questions),
-        db.select().from(schema.users),
-        db.select().from(schema.attempts),
+      const [qCount, studentCount, sampleCount, attemptCount, site, user] = await Promise.all([
+        db.count(schema.questions),
+        db.count(schema.users, eq(schema.users.role, "student")),
+        db.count(schema.users, and(eq(schema.users.role, "student"), eq(schema.users.isSample, 1))),
+        db.count(schema.attempts),
         siteOut(ctx),
         args.token
           ? requireUser(ctx, args.token).then(toUser).catch(() => null)
@@ -2834,7 +2835,7 @@ export const Actions = {
       return {
         user,
         hasAdmin: true,
-        counts: { questions: qs.length, students: us.filter((u) => u.role === "student" && u.isSample !== 1).length, attempts: ats.length },
+        counts: { questions: qCount, students: studentCount - sampleCount, attempts: attemptCount },
         site,
       };
     },
