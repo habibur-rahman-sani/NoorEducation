@@ -24,27 +24,40 @@ export function makeTable(name: string): any {
 let mongoDb: Db | null = null;
 // Warm-instance cache for large, rarely-changing tables. Atlas round-trips
 // dominated every request (bootstrap ~9s, videoCatalog ~3.3s); serving
-// these tables from memory for 45s makes warm requests near-instant.
-// Any write through this adapter invalidates the table immediately.
-// Auth/session/user tables are never cached.
+// these tables from memory for 120s makes warm requests near-instant.
+// Any write through this adapter invalidates the table immediately (on
+// this instance; other warm instances converge within the TTL).
+// Auth/session/user/notification tables are NEVER cached: login state and
+// notification freshness must always come from MongoDB.
 const CACHE_TABLES = new Set([
   "questions", "tags", "examSets", "examTemplates", "modelTests", "modelGroups",
   "lessonChapters", "lessonClasses", "explanationVideos", "admissionCalendar",
   "admissionNotices", "videoChannels", "channelVideos",
   "videoPlaylists", "playlistItems", "batches", "discussionGroups",
   "blogPosts", "faqs", "sitePages", "channelSubscriptions", "videoReactions",
-  "classVideoComments", "books",
+  "classVideoComments", "books", "appSettings",
 ]);
 const tableCache = new Map<string, { at: number; rows: Row[] }>();
-const CACHE_TTL_MS = 45_000;
+const CACHE_TTL_MS = 120_000;
 function invalidateCache(table: string) { tableCache.delete(table); }
 let mongoPromise: Promise<Db | null> | null = null;
 const mem = new Map<string, Row[]>();
 const memCounters = new Map<string, number>();
 
+let warnedNoMongo = false;
 async function getDb(): Promise<Db | null> {
   const uri = process.env.MONGODB_URI;
-  if (!uri) return null;
+  if (!uri) {
+    // In-memory fallback is per-instance: on serverless, a login created on
+    // one instance is invisible to the next, so refresh looks like
+    // "লগইন মেয়াদ শেষ" and annotations vanish. Loudly flag a production
+    // deployment that lost its MONGODB_URI instead of failing silently.
+    if (!warnedNoMongo && (process.env.VERCEL || process.env.NODE_ENV === "production")) {
+      warnedNoMongo = true;
+      console.error("[noor] MONGODB_URI is not set in production: using per-instance in-memory storage; logins/data will NOT persist across instances.");
+    }
+    return null;
+  }
   if (mongoDb) return mongoDb;
   if (!mongoPromise) {
     mongoPromise = (async () => {
@@ -292,21 +305,112 @@ export function makeDb() {
   };
 }
 
+// ---------- sessions (shared by actions.ts / extra.ts / books.ts) ----------
+// Sessions live 90 days, sliding: a valid session used after >1 day gets its
+// expiry pushed to now+90d (fire-and-forget). A token is rejected ONLY when
+// the row is truly missing or past expiresAt; legacy rows without expiresAt
+// are treated as valid and backfilled. Transient DB errors are retried once
+// and then reported as a temporary server problem -- never as "মেয়াদ শেষ" --
+// so the client must not clear a still-valid token on a network/DB blip.
+// Seed routines never delete sessions.
+export const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const eqCond = (col: string, value: any) => ({ kind: "eq", col, value });
+function toMs(v: any): number | null {
+  if (v == null) return null;
+  if (v instanceof Date) return v.getTime();
+  if (typeof v === "number") return v;
+  const t = Date.parse(String(v));
+  return Number.isNaN(t) ? null : t;
+}
+
+export async function insertSession(db: any, sessionsTable: any, token: string, userId: number): Promise<void> {
+  const now = Date.now();
+  const row = {
+    token, userId, createdAt: now, lastSeenAt: now, expiresAt: now + SESSION_TTL_MS,
+  };
+  await db.insert(sessionsTable).values(row);
+  // Read back: a login must never hand out a token that did not persist
+  // (that was indistinguishable from "refresh logs me out").
+  const back = await db.select().from(sessionsTable).where(eqCond("token", token)).limit(1);
+  if (!back[0]) {
+    await db.insert(sessionsTable).values(row);
+    const retry = await db.select().from(sessionsTable).where(eqCond("token", token)).limit(1);
+    if (!retry[0]) throw new Error("সার্ভার সাময়িকভাবে ব্যস্ত। একটু পরে আবার লগইন করুন।");
+  }
+}
+
+export async function resolveSessionUser(
+  db: any, sessionsTable: any, usersTable: any, token: string,
+): Promise<any> {
+  const t = (token ?? "").trim();
+  if (!t) throw new Error("সাইন ইন করুন।");
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const rows = await db.select().from(sessionsTable).where(eqCond("token", t)).limit(1);
+      const session = rows[0];
+      if (!session) throw new Error("লগইন মেয়াদ শেষ। আবার লগইন করুন।");
+      const now = Date.now();
+      const expiresAt = toMs(session.expiresAt);
+      if (expiresAt != null && expiresAt <= now) {
+        void Promise.resolve(db.delete(sessionsTable).where(eqCond("token", t))).catch(() => {});
+        throw new Error("লগইন মেয়াদ শেষ। আবার লগইন করুন।");
+      }
+      // Sliding renewal: legacy row (no expiry) or expiry set >1 day ago.
+      if (expiresAt == null || expiresAt < now + SESSION_TTL_MS - 24 * 60 * 60 * 1000) {
+        void Promise.resolve(db.update(sessionsTable)
+          .set({ expiresAt: now + SESSION_TTL_MS, lastSeenAt: now })
+          .where(eqCond("token", t))).catch(() => {});
+      }
+      let users = await db.select().from(usersTable)
+        .where(eqCond("id", session.userId)).limit(1);
+      if (!users[0] && typeof session.userId === "string" && session.userId.trim()) {
+        // Tolerate rows written with a string userId by older code paths.
+        users = await db.select().from(usersTable)
+          .where(eqCond("id", Number(session.userId))).limit(1);
+      }
+      const user = users[0];
+      if (!user) throw new Error("অ্যাকাউন্ট পাওয়া যায়নি।");
+      if (user.role === "student" && user.active === 0) {
+        throw new Error("আপনার অ্যাকাউন্টটি অ্যাডমিন বন্ধ করে রেখেছেন। অ্যাডমিনের সঙ্গে যোগাযোগ করুন।");
+      }
+      return user;
+    } catch (e: any) {
+      const msg = String(e?.message ?? "");
+      if (/মেয়াদ শেষ|সাইন ইন|অ্যাকাউন্ট পাওয়া যায়নি|বন্ধ করে রেখেছেন/.test(msg)) throw e;
+      lastErr = e;
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  console.error("[noor] session lookup failed after retry:", lastErr);
+  throw new Error("সার্ভার সাময়িকভাবে ব্যস্ত। একটু পরে আবার চেষ্টা করুন।");
+}
+
 // Blobs: store as data URLs in Mongo collection _blobs (thumbnails/logos).
+// Thumbnail/logo data URLs are re-fetched from Mongo on every videoCatalog
+// otherwise (one round-trip + full base64 payload per video). Cache warm
+// for 120s; put() invalidates its key. Bounded to keep memory sane.
+const blobUrlCache = new Map<string, { at: number; url: string }>();
 export const blobs = {
   async put(key: string, data: Buffer | Uint8Array, _opts?: any) {
     const db = await getDb();
     const b64 = Buffer.from(data as any).toString("base64");
     if (db) await db.collection("ne__blobs").updateOne({ _id: key as any }, { $set: { b64 } }, { upsert: true });
     else memRows("_blobs").push({ id: key, b64 } as any);
+    blobUrlCache.delete(key);
   },
   async getUrl(key: string): Promise<string> {
+    const hit = blobUrlCache.get(key);
+    if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.url;
     const db = await getDb();
     let b64: string | undefined;
     if (db) { const d: any = await db.collection("ne__blobs").findOne({ _id: key as any }); b64 = d?.b64; }
     else b64 = (memRows("_blobs").find((r: any) => r.id === key) as any)?.b64;
     if (!b64) throw new Error("blob not found");
-    return `data:image/jpeg;base64,${b64}`;
+    const url = `data:image/jpeg;base64,${b64}`;
+    if (blobUrlCache.size > 200) blobUrlCache.clear();
+    blobUrlCache.set(key, { at: Date.now(), url });
+    return url;
   },
 };
 

@@ -52,6 +52,74 @@ function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : "কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।";
 }
 
+const STUDY_TIPS = [
+  "💡 টিপস: প্রতিদিন মাত্র ২০টি MCQ প্র্যাকটিস করলেই মাসে ৬০০ প্রশ্ন শেষ!",
+  "🧠 ভাবুন তো: কোষের পাওয়ার হাউস কোনটি? উত্তর প্রশ্নব্যাংকে খুঁজুন!",
+  "💡 টিপস: ভুল করা প্রশ্ন স্মার্ট রিভিশনে আবার আসে — ভুলই শেখার সেরা উপায়।",
+  "🧠 ভাবুন তো: পানির pH কত হলে তা নিরপেক্ষ? (ইঙ্গিত: ৭)",
+  "💡 টিপস: ভিডিও ক্লাসের পরপরই সেই অধ্যায়ের প্রশ্ন প্র্যাকটিস করলে মনে থাকে বেশি।",
+  "🧠 ভাবুন তো: বাংলাদেশের সংবিধান কার্যকর হয় কোন সালে? (ইঙ্গিত: ১৯৭২)",
+];
+
+/** YouTube-style skeleton home + rotating study tip (never a plain spinner). */
+function AppSkeleton({ label = "NoorEducation লোড হচ্ছে" }: { label?: string }) {
+  const [tip, setTip] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setTip((n) => (n + 1) % STUDY_TIPS.length), 2800);
+    return () => window.clearInterval(t);
+  }, []);
+  return (
+    <div className="min-h-screen bg-[var(--bg)] px-4 py-4 text-[var(--text)] sm:px-6" aria-busy="true" aria-label={label}>
+      <div className="flex items-center gap-3">
+        <div className="skeleton h-10 w-10 shrink-0" />
+        <div className="skeleton h-5 w-36" />
+        <div className="skeleton mx-auto h-10 w-full max-w-xl rounded-full" />
+        <div className="skeleton h-9 w-9 shrink-0 rounded-full" />
+      </div>
+      <p role="status" className="mx-auto mt-6 max-w-xl rounded-2xl bg-[var(--surface2)] px-5 py-3.5 text-center text-[15px]">
+        {STUDY_TIPS[tip]}
+      </p>
+      <div className="mt-8 grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} aria-hidden>
+            <div className="skeleton aspect-video w-full" />
+            <div className="mt-3 flex gap-3">
+              <div className="skeleton h-9 w-9 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1">
+                <div className="skeleton h-4 w-11/12" />
+                <div className="skeleton mt-2 h-3.5 w-1/2" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** 📖 বই থেকে quote block shown above the explanation when a question is
+ *  linked to a book page. "বইয়ে দেখুন" asks App to open the reader there. */
+function BookQuoteBlock({ q }: { q: any }) {
+  if (!q?.bookQuote) return null;
+  return (
+    <figure className="mt-3 rounded-xl border-l-4 border-[var(--accent)] bg-[var(--bg)] p-4">
+      <figcaption className="text-sm font-bold text-[var(--accent)]">
+        📖 বই থেকে{q.bookPage ? ` · পৃষ্ঠা ${bn(q.bookPage)}` : ""}
+      </figcaption>
+      <blockquote className="mt-1.5 whitespace-pre-wrap leading-relaxed text-[var(--text)]/90">{q.bookQuote}</blockquote>
+      {q.bookId ? (
+        <button type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent("noor-open-book", {
+            detail: { bookId: q.bookId, page: q.bookPage ?? 1 },
+          }))}
+          className="mt-3 flex items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2 text-sm font-bold text-[var(--on-accent)]">
+          <BookOpen size={16} /> বইয়ে দেখুন{q.bookPage ? ` (পৃষ্ঠা ${bn(q.bookPage)})` : ""}
+        </button>
+      ) : null}
+    </figure>
+  );
+}
+
 type View =
   | "landing" | "login" | "signup" | "adminLogin"
   | "dashboard" | "myDashboard" | "qbank" | "practice" | "pool" | "subject" | "subjectMcq" | "setStart" | "read" | "cq"
@@ -211,6 +279,23 @@ export function App() {
   const [channelRequest, setChannelRequest] = useState<{ id: number; nonce: number }>({ id: 0, nonce: 0 });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  // Desktop YouTube rail: expanded 240px <-> collapsed 72px mini-rail.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(
+    () => localStorage.getItem("noor_sidebar") === "mini");
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const notifRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const nullBootstrapRef = useRef(0);
+  const toggleSidebar = () => {
+    if (window.innerWidth >= 1024) {
+      setSidebarCollapsed((v) => {
+        localStorage.setItem("noor_sidebar", v ? "full" : "mini");
+        return !v;
+      });
+    } else {
+      setDrawerOpen(true);
+    }
+  };
   const [theme, setTheme] = useState<string>(() => localStorage.getItem("noor_theme") ?? "dark");
   const [subjectCard, setSubjectCard] = useState<SubjectCard>(SUBJECT_CARDS[0] as SubjectCard);
   const [examSet, setExamSet] = useState<ExamSet>(EXAM_SETS[0] as ExamSet);
@@ -260,17 +345,43 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
-    if (user && (view === "landing" || view === "login" || view === "signup" || view === "adminLogin")) {
-      setView(user.role === "admin" ? "admin" : "dashboard");
+    if (user) {
+      nullBootstrapRef.current = 0;
+      if (view === "landing" || view === "login" || view === "signup" || view === "adminLogin") {
+        setView(user.role === "admin" ? "admin" : "dashboard");
+      }
+      return;
     }
-    if (!user && token && bootstrap.isSuccess) {
+    if (!token || !bootstrap.isSuccess) return;
+    // Server explicitly says the token is invalid -> clear at once.
+    const data: any = bootstrap.data;
+    if (data?.invalidToken || data?.authError === "invalid") {
       localStorage.removeItem("noor_token");
       setToken("");
+      return;
+    }
+    // Transient success-with-null (cold start / race): NEVER drop the login
+    // on the first one. Retry bootstrap once; only clear after 2
+    // consecutive null-user bootstraps carrying this token.
+    nullBootstrapRef.current += 1;
+    if (nullBootstrapRef.current >= 2) {
+      localStorage.removeItem("noor_token");
+      setToken("");
+      nullBootstrapRef.current = 0;
+    } else {
+      const t = window.setTimeout(() => { void bootstrap.refetch(); }, 700);
+      return () => window.clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, bootstrap.isSuccess]);
+  }, [user, bootstrap.isSuccess, bootstrap.dataUpdatedAt, token]);
+  // While a stored token is still resolving, show the skeleton home —
+  // never flash the logged-out UI at a signed-in student.
+  const authResolving = Boolean(token && !user
+    && (bootstrap.isPending || bootstrap.isFetching || bootstrap.isError
+      || (bootstrap.isSuccess && nullBootstrapRef.current < 2)));
 
   const onAuth = (t: string, u: User) => {
+    nullBootstrapRef.current = 0;
     localStorage.setItem("noor_token", t);
     setToken(t);
     queryClient.invalidateQueries();
@@ -439,11 +550,25 @@ export function App() {
       const d = (ev as CustomEvent<Partial<ExplanationCtx>>).detail ?? {};
       openExplanation(d);
     };
+    // "বইয়ে দেখুন" from a question explanation: remember the page for the
+    // reader (books.tsx reads "noor_book_page"), pick the book, open it.
+    const onOpenBook = (ev: Event) => {
+      const d = (ev as CustomEvent<{ bookId: number; page?: number }>).detail;
+      if (!d?.bookId) return;
+      try { localStorage.setItem("noor_book_page", String(Math.max(1, d.page ?? 1))); } catch { /* ignore */ }
+      void api.listBooks({ token }).then((r: any) => {
+        const book = (r?.books ?? []).find((b: Book) => b.id === d.bookId);
+        if (book) { setSelectedBook(book); go("bookReader"); }
+        else go("books");
+      }).catch(() => go("books"));
+    };
     window.addEventListener("noor-open-video", onOpenVideo);
     window.addEventListener("noor-open-explanation", onOpenExplanation);
+    window.addEventListener("noor-open-book", onOpenBook);
     return () => {
       window.removeEventListener("noor-open-video", onOpenVideo);
       window.removeEventListener("noor-open-explanation", onOpenExplanation);
+      window.removeEventListener("noor-open-book", onOpenBook);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, view]);
@@ -459,6 +584,51 @@ export function App() {
   });
   const myProfileQ = useProfile(user ? token : "");
   const myProf = myProfileQ.data?.profile;
+  const notifQ = useQuery({
+    queryKey: ["notificationsList", token],
+    queryFn: () => api.notificationsList({ token }),
+    enabled: Boolean(user && token),
+    staleTime: 30_000,
+  });
+  const markAllNotif = useMutation({
+    mutationFn: () => api.notificationsSeen({ token }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["notificationsList"] }),
+  });
+  const openNotification = (n: any) => {
+    setNotifOpen(false); // close immediately, navigate right away
+    if (n?.id) {
+      void api.notificationSeenOne({ token, id: n.id })
+        .catch(() => undefined)
+        .finally(() => queryClient.invalidateQueries({ queryKey: ["notificationsList"] }));
+    }
+    const kind = String(n?.kind ?? "").toLowerCase();
+    if (kind.includes("friend")) go("friends");
+    else if (kind.includes("battle")) go("battles");
+    else if (kind.includes("video") || kind.includes("channel") || kind.includes("class")) openVideoPage("subs");
+    else if (kind.includes("discussion") || kind.includes("comment") || kind.includes("post")) go("discussion");
+    else if (kind.includes("revision")) go("revision");
+    else if (kind.includes("exam") || kind.includes("result")) go("exam");
+    else if (kind.includes("book")) go("books");
+    else go("dashboard");
+  };
+  // Outside click / Esc closes the notification + account panels.
+  useEffect(() => {
+    if (!notifOpen && !accountOpen) return;
+    const onDown = (ev: MouseEvent) => {
+      const t = ev.target as Node;
+      if (notifOpen && notifRef.current && !notifRef.current.contains(t)) setNotifOpen(false);
+      if (accountOpen && accountRef.current && !accountRef.current.contains(t)) setAccountOpen(false);
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") { setNotifOpen(false); setAccountOpen(false); setDrawerOpen(false); }
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [notifOpen, accountOpen]);
   const site = bootstrap.data?.site;
   const brandName = site?.brandName || "NoorEducation";
   const brandTagline = (site?.tagline && !site.tagline.includes("সম্পূর্ণ ফ্রি")) ? site.tagline : "পড়াশোনার ভিডিও, প্রশ্নব্যাংক ও পরীক্ষা";
@@ -643,12 +813,12 @@ export function App() {
           className="h-10 w-0 min-w-0 flex-1 rounded-l-full border border-[var(--border)] bg-[var(--bg)] pl-4 pr-9 text-[15px] outline-none placeholder:text-[var(--dim)] focus:border-[var(--accent)]" />
         {headerSearch && (
           <button type="button" aria-label="খোঁজা মুছুন" onClick={clearHeaderSearch}
-            className="absolute right-14 flex h-7 w-7 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)] sm:right-[4.25rem]">
+            className="absolute right-14 flex h-7 w-7 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--hover)] sm:right-[4.25rem]">
             <X size={15} />
           </button>
         )}
         <button type="submit" aria-label="খুঁজুন"
-          className="flex h-10 w-9 shrink-0 items-center justify-center rounded-r-full border border-l-0 border-[var(--border)] bg-[var(--surface2)] hover:bg-[var(--border)] sm:w-16">
+          className="flex h-10 w-9 shrink-0 items-center justify-center rounded-r-full border border-l-0 border-[var(--border)] bg-[var(--surface2)] hover:bg-[var(--active)] sm:w-16">
           <Search size={19} />
         </button>
       </div>
@@ -657,7 +827,7 @@ export function App() {
   const themeButton = (
     <button type="button" aria-label={theme === "dark" ? "হালকা থিম চালু করুন" : "গাঢ় থিম চালু করুন"}
       onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)]">
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--hover)]">
       {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
     </button>
   );
@@ -675,8 +845,9 @@ export function App() {
   const xp = game.data?.xp ?? my.data?.stats.xp ?? 0;
   const level = game.data?.level ?? my.data?.stats.level ?? 1;
   const videoNotifCount = (videoCatalogQ.data?.my.notifications ?? []).filter((n) => !n.seen).length;
-  const notifCount = (game.data?.notifications.friendRequests ?? 0)
-    + (game.data?.notifications.battleInvites ?? 0) + videoNotifCount;
+  const legacyNotifCount = (game.data?.notifications.friendRequests ?? 0)
+    + (game.data?.notifications.battleInvites ?? 0);
+  const notifCount = (notifQ.data ? notifQ.data.unseen : legacyNotifCount) + videoNotifCount;
   const isHome = view === "dashboard" || view === "video";
   const allChannels = videoCatalogQ.data?.channels ?? [];
   const subscribedChannels = (videoCatalogQ.data?.my.subscriptions ?? [])
@@ -706,102 +877,150 @@ export function App() {
       title: "পড়াশোনা",
       items: [
         viewNav("qbank", "প্রশ্নব্যাংক", Archive),
+        viewNav("exam", "পরীক্ষা", FileText),
         { label: "বই", icon: BookOpen, active: view === "books" || view === "bookReader",
           action: () => go("books") },
-        viewNav("exam", "পরীক্ষা", FileText),
         viewNav("admission", "অ্যাডমিশন", GraduationCap),
+        viewNav("lessons", "লেসন", MonitorPlay),
+        viewNav("ai", "Noor AI", Sparkles),
         viewNav("discussion", "ডিসকাশন", MessagesSquare),
-        viewNav("ai", "Noor AI চ্যাট", Sparkles),
-        viewNav("myDashboard", "আমার ড্যাশবোর্ড", LayoutGrid),
-        viewNav("progress", "প্রগ্রেস ও রিপোর্ট", BarChart3),
-        ...(user?.role === "admin" ? [viewNav("admin", "অ্যাডমিন প্যানেল", ShieldCheck)] : []),
+      ],
+    },
+    {
+      title: "প্রতিযোগিতা",
+      items: [
+        viewNav("leaderboard", "লিডারবোর্ড", Trophy),
+        viewNav("leaderboard", "লিগ", Medal),
+        viewNav("battles", "ব্যাটল", Swords),
+        viewNav("friends", "বন্ধু", Users),
+        viewNav("activities", "কার্যকলাপ", Activity),
       ],
     },
     {
       title: "আমার পড়া",
       items: [
+        viewNav("myDashboard", "আমার ড্যাশবোর্ড", LayoutGrid),
+        viewNav("progress", "প্রগ্রেস ও রিপোর্ট", BarChart3),
         videoNav("study", "রুটিন ও প্রগ্রেস", CalendarDays),
         viewNav("revision", "স্মার্ট রিভিশন", Repeat),
         viewNav("mistakes", "ভুলের খাতা", NotebookPen),
         viewNav("saved", "সেভ করা প্রশ্ন", Bookmark),
-      ],
-    },
-    {
-      title: "প্রতিযোগিতা ও বন্ধু",
-      items: [
-        viewNav("leaderboard", "লিডারবোর্ড ও লিগ", Trophy),
-        viewNav("battles", "1v1 ব্যাটল", Swords),
-        viewNav("friends", "বন্ধু", Users),
-        viewNav("activities", "কার্যকলাপ", Activity),
+        viewNav("history", "হিস্ট্রি", History),
       ],
     },
   ];
+  const miniItems: NavItem[] = [
+    { label: "হোম", icon: Home, active: isHome && videoPage === "home", action: goHome },
+    videoNav("subs", "সাবস্ক্রিপশন", Users),
+    viewNav("qbank", "প্রশ্নব্যাংক", Archive),
+    viewNav("exam", "পরীক্ষা", FileText),
+    { label: "বই", icon: BookOpen, active: view === "books" || view === "bookReader", action: () => go("books") },
+    viewNav("ai", "Noor AI", Sparkles),
+    viewNav("leaderboard", "লিডারবোর্ড", Trophy),
+    videoNav("library", "You", CircleUserRound),
+  ];
+  const channelRow = (c: any) => (
+    <button key={c.id} type="button" onClick={() => openChannelPage(c.id)}
+      aria-label={`চ্যানেল: ${c.name}`}
+      className="flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left text-[14px] font-normal hover:bg-[var(--hover)]">
+      <VcAvatar channel={c} size={24} />
+      <span className="min-w-0 truncate">{c.name}</span>
+    </button>
+  );
+  const groupHeader = (title: string) => {
+    const collapsed = Boolean(collapsedGroups[title]);
+    return (
+      <button type="button" aria-expanded={!collapsed} aria-label={`${title} ${collapsed ? "খুলুন" : "বন্ধ করুন"}`}
+        onClick={() => setCollapsedGroups((g) => ({ ...g, [title]: !collapsed }))}
+        className="flex w-full items-center gap-1 rounded-[10px] px-3 py-1.5 text-left text-[15px] font-medium hover:bg-[var(--hover)]">
+        {title}
+        <ChevronDown size={16} className={`text-[var(--dim)] transition-transform ${collapsed ? "-rotate-90" : ""}`} />
+      </button>
+    );
+  };
   const renderSidebar = () => (
     <nav aria-label="প্রধান মেনু">
+      {user?.role === "admin" && (
+        <button type="button" onClick={() => go("admin")} aria-current={view === "admin" ? "page" : undefined}
+          className={`mb-2 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] font-bold ${view === "admin" ? "bg-[var(--active)]" : "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90"}`}>
+          <ShieldCheck size={20} className="shrink-0" /> অ্যাডমিন প্যানেল
+        </button>
+      )}
       {!user && (
         <div className="mb-2 rounded-2xl bg-[var(--surface)] p-4">
-          <p className="font-bold">পড়াশোনার সবকিছু এক জায়গায়</p>
+          <p className="font-medium">পড়াশোনার সবকিছু এক জায়গায়</p>
           <p className="mt-1 text-sm text-[var(--dim)]">
             ভিডিও ক্লাস, প্রশ্নব্যাংক, পরীক্ষা, ডিসকাশন আর প্রতিযোগিতা — সব এক জায়গায়।
             Gmail/ইমেইল বা ফোন নম্বর ও পাসওয়ার্ড দিয়ে অ্যাকাউন্ট খুলুন।
           </p>
           <div className="mt-3 flex flex-col gap-2">
             <button type="button" onClick={() => { setDrawerOpen(false); setView("login"); }}
-              className="w-full rounded-full border border-[var(--border)] py-2 font-bold text-[var(--accent)]">সাইন ইন</button>
+              className="w-full rounded-full border border-[var(--border)] py-2 font-medium text-[var(--accent)] hover:bg-[var(--hover)]">সাইন ইন</button>
             <button type="button" onClick={() => { setDrawerOpen(false); setView("signup"); }}
-              className="w-full rounded-full bg-[var(--accent)] py-2 font-bold text-[var(--on-accent)]">অ্যাকাউন্ট খুলুন</button>
+              className="w-full rounded-full bg-[var(--accent)] py-2 font-medium text-[var(--on-accent)]">অ্যাকাউন্ট খুলুন</button>
           </div>
         </div>
       )}
       {navGroups.map((group) => (
-        <div key={group.title || "main"} className={group.title ? "mt-3 border-t border-[var(--border)] pt-3" : ""}>
-          {group.title && <p className="px-3 pb-1 text-[15px] font-bold">{group.title}</p>}
-          <div className="space-y-0.5">
-            {group.items.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button key={item.label} type="button" onClick={item.action}
-                  aria-current={item.active ? "page" : undefined}
-                  className={`flex w-full items-center gap-4 rounded-xl px-3 py-2.5 text-left text-[15px] font-medium hover:bg-[var(--surface2)] ${item.active ? "bg-[var(--surface2)] font-bold" : ""}`}>
-                  <Icon size={20} className="shrink-0" /> {item.label}
-                </button>
-              );
-            })}
-          </div>
+        <div key={group.title || "main"} className={group.title ? "mt-2 border-t border-[var(--border)] pt-2" : ""}>
+          {group.title && groupHeader(group.title)}
+          {!collapsedGroups[group.title] && (
+            <div className="space-y-0.5">
+              {group.items.map((item, i) => {
+                const Icon = item.icon;
+                return (
+                  <button key={`${item.label}-${i}`} type="button" onClick={item.action}
+                    aria-current={item.active ? "page" : undefined}
+                    className={`flex w-full items-center gap-4 rounded-[10px] px-3 py-2 text-left text-[14px] hover:bg-[var(--hover)] ${item.active ? "bg-[var(--active)] font-medium" : "font-normal"}`}>
+                    <Icon size={20} className="shrink-0" /> {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       ))}
       {user && subscribedChannels.length > 0 && (
-        <div className="mt-3 border-t border-[var(--border)] pt-3">
-          <p className="px-3 pb-1 text-[15px] font-bold">সাবস্ক্রিপশন</p>
-          {subscribedChannels.map((c) => (
-            <button key={c.id} type="button" onClick={() => openChannelPage(c.id)}
-              aria-label={`চ্যানেল: ${c.name}`}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[15px] font-medium hover:bg-[var(--surface2)]">
-              <VcAvatar channel={c} size={24} />
-              <span className="min-w-0 truncate">{c.name}</span>
-            </button>
-          ))}
+        <div className="mt-2 border-t border-[var(--border)] pt-2">
+          {groupHeader("সাবস্ক্রাইব করা চ্যানেল")}
+          {!collapsedGroups["সাবস্ক্রাইব করা চ্যানেল"] && subscribedChannels.map(channelRow)}
         </div>
       )}
       {allChannels.length > 0 && (
-        <div className="mt-3 border-t border-[var(--border)] pt-3">
-          <p className="px-3 pb-1 text-[15px] font-bold">বিষয়ের চ্যানেল</p>
-          {allChannels.map((c) => (
-            <button key={c.id} type="button" onClick={() => openChannelPage(c.id)}
-              aria-label={`চ্যানেল: ${c.name}`}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[15px] font-medium text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]">
-              <VcAvatar channel={c} size={24} />
-              <span className="min-w-0 truncate">{c.name}</span>
-            </button>
-          ))}
+        <div className="mt-2 border-t border-[var(--border)] pt-2">
+          {groupHeader("বিষয়ের চ্যানেল")}
+          {!collapsedGroups["বিষয়ের চ্যানেল"] && allChannels.map(channelRow)}
         </div>
       )}
-      <div className="mt-3 border-t border-[var(--border)] pt-2">
+      <div className="mt-2 border-t border-[var(--border)] pt-2">
         {brandFooter}
         {!user && (
           <p className="px-3 pb-3 text-xs text-[var(--dim)]">Google দিয়ে সরাসরি লগইন ও OTP পরের ধাপে আসবে।</p>
         )}
       </div>
+    </nav>
+  );
+  const renderMiniRail = () => (
+    <nav aria-label="প্রধান মেনু" className="flex flex-col items-stretch gap-1">
+      {user?.role === "admin" && (
+        <button type="button" onClick={() => go("admin")} aria-label="অ্যাডমিন প্যানেল"
+          aria-current={view === "admin" ? "page" : undefined}
+          className={`flex flex-col items-center gap-1 rounded-[10px] px-1 py-3 hover:bg-[var(--hover)] ${view === "admin" ? "bg-[var(--active)]" : ""}`}>
+          <ShieldCheck size={20} />
+          <span className="text-[10px] leading-tight">অ্যাডমিন</span>
+        </button>
+      )}
+      {miniItems.map((item, i) => {
+        const Icon = item.icon;
+        return (
+          <button key={`${item.label}-${i}`} type="button" onClick={item.action} aria-label={item.label}
+            aria-current={item.active ? "page" : undefined}
+            className={`flex flex-col items-center gap-1 rounded-[10px] px-1 py-3 hover:bg-[var(--hover)] ${item.active ? "bg-[var(--active)]" : ""}`}>
+            <Icon size={20} />
+            <span className="max-w-full truncate text-[10px] leading-tight">{item.label}</span>
+          </button>
+        );
+      })}
     </nav>
   );
   const drawerOverlay = drawerOpen ? (
@@ -810,7 +1029,7 @@ export function App() {
       <aside className="sidebar-scroll absolute inset-y-0 left-0 w-72 max-w-[86vw] overflow-y-auto bg-[var(--bg)] px-3 pb-safe pt-safe shadow-2xl" aria-label="প্রধান মেনু">
         <div className="flex items-center gap-1 py-2">
           <button type="button" aria-label="মেনু বন্ধ করুন" onClick={() => setDrawerOpen(false)}
-            className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[var(--surface2)]">
+            className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[var(--hover)]">
             <Menu size={20} />
           </button>
           {logoButton(goHome)}
@@ -819,22 +1038,58 @@ export function App() {
       </aside>
     </div>
   ) : null;
-  const desktopSidebar = (
-    <aside className="sidebar-scroll sticky top-14 hidden h-[calc(100vh-3.5rem)] w-60 shrink-0 overflow-y-auto px-3 pb-6 pt-2 lg:block" aria-label="প্রধান মেনু">
-      {renderSidebar()}
+  const fullPageView = view === "bookReader" || view === "login" || view === "signup" || view === "adminLogin";
+  const desktopSidebar = fullPageView ? null : (
+    <aside aria-label="প্রধান মেনু"
+      className={`sidebar-scroll sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 overflow-y-auto pb-6 pt-2 transition-[width] duration-200 lg:block ${sidebarCollapsed ? "w-[72px] px-1" : "w-60 px-3"}`}>
+      {sidebarCollapsed ? renderMiniRail() : renderSidebar()}
     </aside>
   );
 
 
+  if (authResolving) {
+    return (
+      <div className="bg-[var(--bg)] text-[var(--text)]">
+        <SafeAreaTopScrim backgroundColor="var(--bg)" />
+        <AppSkeleton label="আপনার অ্যাকাউন্ট লোড হচ্ছে" />
+        {bootstrap.isError && (
+          <div className="mx-auto -mt-6 max-w-xl px-4 pb-10 text-center">
+            <p className="text-sm text-[var(--dim)]">সার্ভারে পৌঁছানো যাচ্ছে না — আপনার লগইন সেভ আছে, আবার চেষ্টা করুন।</p>
+            <button type="button" onClick={() => void bootstrap.refetch()}
+              className="mt-3 rounded-full bg-[var(--accent)] px-6 py-2.5 font-bold text-[var(--on-accent)]">
+              আবার চেষ্টা করুন
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (!user) {
+    // Login / signup are beautiful full pages (no sidebar/header chrome).
+    if (view === "login" || view === "adminLogin" || view === "signup") {
+      return (
+        <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+          <SafeAreaTopScrim backgroundColor="var(--bg)" />
+          {view === "signup" ? (
+            <SignupForm initialTrack={signupTrack} onAuth={onAuth} onSwitch={() => setView("login")}
+              brandName={brandName} brandLogo={brandLogo} onBack={goHome} />
+          ) : (
+            <AuthForm mode="login" onAuth={onAuth} onSwitch={() => setView("signup")}
+              brandName={brandName} brandLogo={brandLogo} onBack={goHome} />
+          )}
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
         <SafeAreaTopScrim backgroundColor="var(--bg)" />
         {drawerOverlay}
         <header className="sticky top-0 z-30 bg-[var(--bg)]/97 pt-safe backdrop-blur">
           <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-2 py-1.5 sm:h-14 sm:flex-nowrap sm:py-0 sm:px-4">
-            <button type="button" aria-label="মেনু খুলুন" onClick={() => setDrawerOpen(true)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)]">
+            <button type="button" aria-label="মেনু খুলুন বা বন্ধ করুন" aria-expanded={!sidebarCollapsed}
+              onClick={toggleSidebar}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--hover)]">
               <Menu size={20} />
             </button>
             {logoButton(goHome)}
@@ -846,30 +1101,24 @@ export function App() {
             </button>
           </div>
         </header>
-        <div className="mx-auto flex w-full max-w-[1800px] items-start">
+        <div className="flex w-full items-start">
           {desktopSidebar}
-          <main className="min-w-0 flex-1 px-3 pb-24 sm:px-6 md:pb-16">
+          <main className="min-w-0 flex-1 px-3 pb-24 sm:px-4 md:pb-16">
           {bootstrap.isPending ? (
-            <p className="py-16 text-center text-[var(--dim)]">লোড হচ্ছে…</p>
-          ) : view === "login" ? (
-            <AuthForm mode="login" onAuth={onAuth} onSwitch={() => setView("signup")} onAdmin={() => setView("login")} />
-          ) : view === "adminLogin" ? (
-            <AuthForm mode="login" onAuth={onAuth} onSwitch={() => setView("signup")} onAdmin={() => setView("login")} />
-          ) : view === "signup" ? (
-            <SignupForm initialTrack={signupTrack} onAuth={onAuth} onSwitch={() => setView("login")} />
+            <AppSkeleton />
           ) : view === "books" ? (
-            <BooksPage token="" onOpenBook={(b) => { setSelectedBook(b); go("bookReader"); }} />
+            <BooksPage token={token} onOpenBook={(b) => { setSelectedBook(b); go("bookReader"); }} />
           ) : view === "bookReader" && selectedBook ? (
-            <BookReader token="" book={selectedBook} onBack={goBack} onRequireLogin={() => setView("login")} />
+            <BookReader token={token} book={selectedBook} onBack={goBack} onRequireLogin={() => setView("login")} />
           ) : view === "blog" ? (
-            <BlogPage token="" searchQuery={pageSearch} />
+            <BlogPage token={token} searchQuery={pageSearch} />
           ) : view === "legal" ? (
-            <LegalPage token="" pageKey={legalKey} go={(v) => {
+            <LegalPage token={token} pageKey={legalKey} go={(v) => {
               if (v.startsWith("legal:")) setLegalKey(v.slice(6) || "about");
               else setView(v as View);
             }} />
           ) : view === "support" ? (
-            <SupportPage token="" go={(v) => setView(v as View)} searchQuery={pageSearch} />
+            <SupportPage token={token} go={(v) => setView(v as View)} searchQuery={pageSearch} />
           ) : view === "landing" ? (
             <LandingPage counts={bootstrap.data?.counts} siteName={bootstrap.data?.site.siteName} tracksEnabled={bootstrap.data?.site.tracksEnabled} onLogin={() => setView("login")} onAdmin={() => setView("login")}
               onSignup={(track) => { setSignupTrack(track); setView("signup"); }}
@@ -879,7 +1128,7 @@ export function App() {
               }} />
           ) : (
             <>
-              <VideoSector key={`home-${homeNonce}`} token="" user={null} initialVideoId={videoTarget.id} initialNonce={videoTarget.nonce} goView={go}
+              <VideoSector key={`home-${homeNonce}`} token={token} user={null} initialVideoId={videoTarget.id} initialNonce={videoTarget.nonce} goView={go}
                 initialSearch={videoSearch} pageRequest={videoPageRequest}
                 channelRequest={channelRequest} onPageChange={setVideoPage}
                 onRequireLogin={() => setView("login")}
@@ -939,88 +1188,111 @@ export function App() {
 
       <header className="sticky top-0 z-30 bg-[var(--bg)]/97 pt-safe backdrop-blur">
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-2 py-1.5 sm:h-14 sm:flex-nowrap sm:py-0 sm:px-4">
-          <button type="button" aria-label="মেনু খুলুন" onClick={() => setDrawerOpen(true)}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)]">
+          <button type="button" aria-label="মেনু খুলুন বা বন্ধ করুন" aria-expanded={!sidebarCollapsed}
+            onClick={toggleSidebar}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--hover)]">
             <Menu size={20} />
           </button>
           {logoButton(goHome)}
-          {navStack.length > 0 && !isHome && (
+          {navStack.length > 0 && !isHome && view !== "bookReader" && (
             <button type="button" aria-label="আগের পেজে ফিরুন" onClick={goBack}
-              className="ml-1 flex h-9 shrink-0 items-center gap-0.5 rounded-full bg-[var(--surface2)] pl-2 pr-3 text-sm font-bold hover:bg-[var(--border)]">
+              className="ml-1 flex h-9 shrink-0 items-center gap-0.5 rounded-full bg-[var(--surface2)] pl-2 pr-3 text-sm font-bold hover:bg-[var(--active)]">
               <ChevronLeft size={17} /> ব্যাক
             </button>
           )}
           {headerSearchForm()}
           <button type="button" onClick={() => setStreakOpen(true)}
             aria-label={`স্ট্রিক ${bn(streak)} দিন — বিস্তারিত দেখুন`}
-            className="hidden shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-sm font-bold hover:bg-[var(--surface2)] md:flex" title="স্ট্রিক">
+            className="hidden shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-sm font-bold hover:bg-[var(--hover)] md:flex" title="স্ট্রিক">
             <Flame size={17} className="text-orange-400" /> {bn(streak)}
           </button>
           <button type="button" onClick={() => go("progress")}
             aria-label={`লেভেল ${bn(level)}, ${bn(xp)} XP — প্রগ্রেস দেখুন`}
-            className="hidden shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm font-bold hover:bg-[var(--surface2)] lg:flex" title="XP ও লেভেল">
+            className="hidden shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm font-bold hover:bg-[var(--hover)] lg:flex" title="XP ও লেভেল">
             <Star size={16} className="text-amber-400" /> {bn(xp)} XP
             <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">Lv {bn(level)}</span>
           </button>
-          <div className="relative ml-auto shrink-0 sm:ml-0">
+          <div className="relative ml-auto shrink-0 sm:ml-0" ref={notifRef}>
             <button type="button" aria-label={`নোটিফিকেশন${notifCount ? ` (${bn(notifCount)}টি নতুন)` : ""}`} aria-expanded={notifOpen}
-              onClick={() => setNotifOpen(!notifOpen)}
-              className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-[var(--surface2)]">
+              onClick={() => { setNotifOpen(!notifOpen); setAccountOpen(false); }}
+              className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-[var(--hover)]">
               <Bell size={20} />
               {notifCount > 0 && (
                 <span className="absolute right-0.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ff0033] px-1 text-[11px] font-bold text-white" aria-hidden>
-                  {bn(notifCount)}
+                  {notifCount > 99 ? "৯৯+" : bn(notifCount)}
                 </span>
               )}
             </button>
             {notifOpen && (
-              <div className="absolute right-0 top-12 z-40 w-80 max-w-[88vw] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-2xl">
-                <p className="font-bold">নোটিফিকেশন</p>
-                <ul className="mt-2 space-y-2 text-sm">
-                  {(game.data?.notifications.battleInvites ?? 0) > 0 && (
-                    <li>
-                      <button type="button" onClick={() => go("battles")} className="w-full rounded-xl bg-red-500/10 p-3 text-left">
-                        ⚔️ <strong>{bn(game.data?.notifications.battleInvites ?? 0)}টি ব্যাটল চ্যালেঞ্জ</strong> আপনার অপেক্ষায় — এখনই খেলুন!
+              <div role="dialog" aria-label="নোটিফিকেশন"
+                className="absolute right-0 top-12 z-40 w-96 max-w-[92vw] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
+                <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
+                  <p className="flex-1 text-[16px] font-medium">নোটিফিকেশন</p>
+                  <button type="button" disabled={markAllNotif.isPending || notifCount === 0}
+                    onClick={() => markAllNotif.mutate()}
+                    className="rounded-full px-3 py-1.5 text-sm font-medium text-[var(--accent)] hover:bg-[var(--hover)] disabled:opacity-40">
+                    সব পড়া হয়েছে
+                  </button>
+                </div>
+                <ul className="max-h-[65vh] overflow-y-auto py-1.5 text-sm">
+                  {(notifQ.data?.notifications ?? []).map((n: any) => (
+                    <li key={n.id}>
+                      <button type="button" onClick={() => openNotification(n)}
+                        className={`flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[var(--hover)] ${n.seen ? "" : "bg-[var(--accent)]/10"}`}>
+                        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface2)]" aria-hidden>
+                          {String(n.kind).includes("battle") ? "⚔️" : String(n.kind).includes("friend") ? "👥"
+                            : String(n.kind).includes("video") ? "🎬" : String(n.kind).includes("revision") ? "🔁" : "🔔"}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-medium leading-snug">{n.title}
+                            {!n.seen && <span className="ml-2 rounded-full bg-[#ff0033] px-1.5 py-0.5 text-[10px] font-bold text-white">নতুন</span>}
+                          </span>
+                          {n.body && <span className="mt-0.5 block text-[var(--dim)]">{n.body}</span>}
+                        </span>
                       </button>
                     </li>
+                  ))}
+                  {(game.data?.notifications.battleInvites ?? 0) > 0 && (
+                    <li><button type="button" onClick={() => { setNotifOpen(false); go("battles"); }}
+                      className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[var(--hover)]">
+                      <span aria-hidden>⚔️</span><span><strong>{bn(game.data?.notifications.battleInvites ?? 0)}টি ব্যাটল চ্যালেঞ্জ</strong> আপনার অপেক্ষায় — এখনই খেলুন!</span>
+                    </button></li>
                   )}
                   {(game.data?.notifications.friendRequests ?? 0) > 0 && (
-                    <li>
-                      <button type="button" onClick={() => go("friends")} className="w-full rounded-xl bg-[var(--surface2)] p-3 text-left">
-                        👥 <strong>{bn(game.data?.notifications.friendRequests ?? 0)}টি বন্ধু অনুরোধ</strong> এসেছে — গ্রহণ করুন।
-                      </button>
-                    </li>
+                    <li><button type="button" onClick={() => { setNotifOpen(false); go("friends"); }}
+                      className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[var(--hover)]">
+                      <span aria-hidden>👥</span><span><strong>{bn(game.data?.notifications.friendRequests ?? 0)}টি বন্ধু অনুরোধ</strong> এসেছে — গ্রহণ করুন।</span>
+                    </button></li>
                   )}
                   {(game.data?.notifications.dueRevision ?? 0) > 0 && (
-                    <li>
-                      <button type="button" onClick={() => go("revision")} className="w-full rounded-xl bg-[var(--surface2)] p-3 text-left">
-                        🔁 আজ <strong>{bn(game.data?.notifications.dueRevision ?? 0)}টি প্রশ্ন</strong> স্মার্ট রিভিশনের জন্য তৈরি।
-                      </button>
-                    </li>
-                  )}
-                  {game.data && !game.data.practicedToday && (
-                    <li>
-                      <button type="button" onClick={() => { setNotifOpen(false); setStreakOpen(true); }} className="w-full rounded-xl bg-[var(--surface2)] p-3 text-left">
-                        🔥 আজকের প্র্যাকটিস বাকি — {bn(streak)} দিনের স্ট্রিক ধরে রাখুন।
-                      </button>
-                    </li>
+                    <li><button type="button" onClick={() => { setNotifOpen(false); go("revision"); }}
+                      className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[var(--hover)]">
+                      <span aria-hidden>🔁</span><span>আজ <strong>{bn(game.data?.notifications.dueRevision ?? 0)}টি প্রশ্ন</strong> স্মার্ট রিভিশনের জন্য তৈরি।</span>
+                    </button></li>
                   )}
                   {videoNotifCount > 0 && (
-                    <li>
-                      <button type="button" onClick={() => openVideoPage("subs")} className="w-full rounded-xl bg-red-500/10 p-3 text-left">
-                        🎬 সাবস্ক্রাইব করা চ্যানেলে <strong>{bn(videoNotifCount)}টি নতুন ক্লাস</strong> এসেছে — দেখুন!
-                      </button>
-                    </li>
+                    <li><button type="button" onClick={() => { setNotifOpen(false); openVideoPage("subs"); }}
+                      className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[var(--hover)]">
+                      <span aria-hidden>🎬</span><span>সাবস্ক্রাইব করা চ্যানেলে <strong>{bn(videoNotifCount)}টি নতুন ক্লাস</strong> এসেছে — দেখুন!</span>
+                    </button></li>
                   )}
-                  {notifCount === 0 && (game.data?.notifications.dueRevision ?? 0) === 0 && game.data?.practicedToday && (
-                    <li className="rounded-xl bg-[var(--surface2)] p-3 text-[var(--dim)]">নতুন কোনো নোটিফিকেশন নেই। 🎉</li>
+                  {game.data && !game.data.practicedToday && (
+                    <li><button type="button" onClick={() => { setNotifOpen(false); setStreakOpen(true); }}
+                      className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[var(--hover)]">
+                      <span aria-hidden>🔥</span><span>আজকের প্র্যাকটিস বাকি — {bn(streak)} দিনের স্ট্রিক ধরে রাখুন।</span>
+                    </button></li>
+                  )}
+                  {notifQ.isPending && <li className="px-4 py-3 text-[var(--dim)]">নোটিফিকেশন লোড হচ্ছে…</li>}
+                  {!notifQ.isPending && (notifQ.data?.notifications ?? []).length === 0
+                    && notifCount === 0 && (game.data?.notifications.dueRevision ?? 0) === 0 && (
+                    <li className="px-4 py-6 text-center text-[var(--dim)]">নতুন কোনো নোটিফিকেশন নেই। 🎉</li>
                   )}
                 </ul>
               </div>
             )}
           </div>
           {themeButton}
-          <div className="relative shrink-0">
+          <div className="relative shrink-0" ref={accountRef}>
             <button type="button" onClick={() => { setAccountOpen(!accountOpen); setNotifOpen(false); }}
               aria-label={`অ্যাকাউন্ট মেনু: ${user.name}`} aria-expanded={accountOpen} aria-haspopup="menu"
               className="ml-0.5 shrink-0 rounded-full">
@@ -1030,7 +1302,7 @@ export function App() {
               <div role="menu" aria-label="অ্যাকাউন্ট মেনু"
                 className="absolute right-0 top-12 z-40 w-72 max-w-[88vw] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
                 <button type="button" onClick={() => go("profile")} aria-label="আমার প্রোফাইল দেখুন"
-                  className="flex w-full items-center gap-3 border-b border-[var(--border)] p-4 text-left hover:bg-[var(--surface2)]">
+                  className="flex w-full items-center gap-3 border-b border-[var(--border)] p-4 text-left hover:bg-[var(--hover)]">
                   <ProfileAvatar name={user.name} photoUrl={myProf?.photoUrl ?? ""} avatar={myProf?.avatar} size={44} />
                   <span className="min-w-0 leading-tight">
                     <span className="block truncate font-bold">{user.name}</span>
@@ -1041,6 +1313,12 @@ export function App() {
                   </span>
                 </button>
                 <div className="max-h-[60vh] overflow-y-auto py-1.5">
+                  {user.role === "admin" && (
+                    <button type="button" role="menuitem" onClick={() => go("admin")}
+                      className="mx-2 mb-1.5 flex w-[calc(100%-1rem)] items-center gap-3 rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[15px] font-bold text-[var(--on-accent)] hover:opacity-90">
+                      <ShieldCheck size={19} className="shrink-0" /> অ্যাডমিন প্যানেল
+                    </button>
+                  )}
                   {([
                     ["সব হিস্ট্রি", History, () => go("history")],
                     ["সেটিংস", Settings, () => go("settings")],
@@ -1052,17 +1330,14 @@ export function App() {
                     ["ব্যবহারের শর্ত", FileText, () => { setLegalKey("terms"); go("legal"); }],
                     ["গোপনীয়তা", Shield, () => { setLegalKey("privacy"); go("legal"); }],
                     ["ফিচারসমূহ", Crown, () => go("premium")],
-                    ...(user.role === "admin"
-                      ? [["অ্যাডমিন প্যানেল", ShieldCheck, () => go("admin")] as [string, LucideIcon, () => void]]
-                      : []),
                   ] as [string, LucideIcon, () => void][]).map(([label, Icon, action]) => (
                     <button key={label} type="button" role="menuitem" onClick={action}
-                      className="flex w-full items-center gap-3.5 px-4 py-2.5 text-left text-[15px] font-medium hover:bg-[var(--surface2)]">
+                      className="flex w-full items-center gap-3.5 px-4 py-2.5 text-left text-[15px] font-medium hover:bg-[var(--hover)]">
                       <Icon size={19} className="shrink-0" /> {label}
                     </button>
                   ))}
                   <button type="button" role="menuitem" onClick={() => logout.mutate()} aria-label="লগআউট"
-                    className="flex w-full items-center gap-3.5 border-t border-[var(--border)] px-4 py-2.5 text-left text-[15px] font-medium hover:bg-[var(--surface2)]">
+                    className="flex w-full items-center gap-3.5 border-t border-[var(--border)] px-4 py-2.5 text-left text-[15px] font-medium hover:bg-[var(--hover)]">
                     <LogOut size={19} className="shrink-0" /> লগআউট
                   </button>
                 </div>
@@ -1072,9 +1347,9 @@ export function App() {
         </div>
       </header>
 
-        <div className="mx-auto flex w-full max-w-[1800px] items-start">
+        <div className="flex w-full items-start">
           {desktopSidebar}
-          <main className={isHome ? "min-w-0 flex-1 px-3 pb-24 sm:px-6 md:pb-16" : "mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 pb-24 md:pb-16"}>
+          <main className={isHome ? "min-w-0 flex-1 px-3 pb-24 sm:px-4 md:pb-16" : "mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 pb-24 md:pb-16"}>
           {bootstrap.data?.site.announcement && (
             <p role="status" className="mt-4 rounded-2xl border border-[var(--accent)]/50 bg-[var(--accent)]/10 px-4 py-3 font-semibold">
               📣 {bootstrap.data.site.announcement}
@@ -1306,8 +1581,8 @@ function Soon({ title, onBack }: { title: string; onBack: () => void }) {
   );
 }
 
-const inputCls = "w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-lg font-medium text-[var(--text)] outline-none focus:border-[var(--accent)]";
-const labelCls = "mb-1.5 block text-base font-semibold text-[var(--dim)]";
+const inputCls = "w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-[15px] font-normal text-[var(--text)] outline-none focus:border-[var(--accent)]";
+const labelCls = "mb-1.5 block text-sm font-medium text-[var(--dim)]";
 
 // ---- Shared: big search box (icon segment exactly as tall as the input) ----
 function SearchBox({ value, onChange, placeholder, label, className = "", onSubmit }: {
@@ -1355,7 +1630,7 @@ function BookModeFab({ bookMode, onToggle }: { bookMode: boolean; onToggle: () =
     <button type="button" onClick={onToggle} aria-pressed={bookMode}
       aria-label={bookMode ? "বই মোড বন্ধ করুন (উত্তর লুকান)" : "বই মোড চালু করুন (সব উত্তর খোলা)"}
       className={`fixed bottom-24 right-4 z-40 flex items-center gap-2 rounded-full px-5 py-3.5 font-bold shadow-2xl ring-1 ring-black/30 md:bottom-8 md:right-8 ${
-        bookMode ? "bg-[var(--amber)] text-black" : "bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface2)]"}`}>
+        bookMode ? "bg-[var(--amber)] text-black" : "bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)]"}`}>
       {bookMode ? <EyeOff size={20} /> : <Eye size={20} />}
       {bookMode ? "বই মোড চালু" : "বই মোড"}
     </button>
@@ -1388,7 +1663,7 @@ function ArrowChips({ label, items, value, onChange, allLabel, allCount }: {
       first ? "pl-3.5 pr-5" : "pl-5 pr-5"
     } ${active
       ? "bg-[var(--accent)] font-bold text-[var(--on-accent)]"
-      : "bg-[var(--surface2)] text-[var(--text)] hover:bg-[var(--border)]"}`;
+      : "bg-[var(--surface2)] text-[var(--text)] hover:bg-[var(--active)]"}`;
   const clip = (first: boolean) => ({
     clipPath: first
       ? "polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%)"
@@ -1564,7 +1839,7 @@ function CategoryTree({ taxonomy, onPick }: {
   const subjects = sum(taxonomy, "subject");
   const total = taxonomy.reduce((s, r) => s + r.count, 0);
   if (subjects.length === 0) return null;
-  const rowBtn = "flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left font-semibold hover:bg-[var(--surface2)]";
+  const rowBtn = "flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left font-semibold hover:bg-[var(--hover)]";
   const countPill = (count: number) => (
     <span className="ml-auto shrink-0 rounded-full bg-[var(--surface2)] px-2.5 py-0.5 text-sm font-bold text-[var(--accent)]">
       {bn(count)}টি
@@ -1690,14 +1965,16 @@ function fmtStudyTime(totalSec: number): string {
 }
 
 
-function AuthForm({ onAuth, onSwitch }: {
+function AuthForm({ onAuth, onSwitch, brandName = "NoorEducation", brandLogo = "", onBack }: {
   mode?: string; hasAdmin?: boolean; onAuth: (t: string, u: User) => void; onSwitch: () => void; onAdmin?: () => void;
+  brandName?: string; brandLogo?: string; onBack?: () => void;
 }) {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState("");
   const login = useMutation({
-    mutationFn: () => api.login({ identifier, password }),
+    mutationFn: () => api.login({ identifier: identifier.trim(), password }),
     onSuccess: (r) => onAuth(r.token, r.user),
     onError: (e) => setError(errMsg(e)),
   });
@@ -1708,40 +1985,66 @@ function AuthForm({ onAuth, onSwitch }: {
     login.mutate();
   };
   return (
-    <div className="mx-auto max-w-md py-10">
-      <Card>
-        <h1 className="text-2xl font-bold">লগইন করুন</h1>
-        <p className="mt-1 text-sm text-[var(--dim)]">
-          Gmail/ইমেইল, ফোন নম্বর বা ইউজারনেম ও পাসওয়ার্ড দিয়ে ঢুকুন।
-        </p>
-        <form onSubmit={submit} className="mt-5 space-y-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg)] px-4 py-10">
+      <div className="w-full max-w-[420px] rounded-[28px] border border-[var(--border)] bg-[var(--surface)] px-6 py-10 shadow-2xl sm:px-10">
+        <div className="text-center">
+          {brandLogo
+            ? <img src={brandLogo} alt="" className="mx-auto h-14 w-16 rounded-2xl object-cover" />
+            : <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent)] text-2xl" aria-hidden>📚</span>}
+          <h1 className="mt-4 text-[26px] font-medium leading-tight">সাইন ইন করুন</h1>
+          <p className="mt-1.5 text-[15px] text-[var(--dim)]">
+            <span className="font-medium text-[var(--text)]">{brandName}</span>-এ এগিয়ে যেতে সাইন ইন করুন
+          </p>
+          <p className="mt-1 text-sm text-[var(--dim)]">ভিডিও ক্লাস · প্রশ্নব্যাংক · পরীক্ষা · ডিসকাশন</p>
+        </div>
+        <form onSubmit={submit} className="mt-8 space-y-4">
           <div>
             <label htmlFor="identifier" className={labelCls}>Gmail/ইমেইল, ফোন নম্বর বা ইউজারনেম</label>
-            <input {...FIELDS.login.identifier} id="identifier" aria-label="Gmail বা ইমেইল অথবা ফোন নম্বর" className={inputCls} value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)} placeholder="you@gmail.com / 017xxxxxxxx / ইউজারনেম" autoComplete="username" />
+            <input {...FIELDS.login.identifier} id="identifier" aria-label="Gmail বা ইমেইল অথবা ফোন নম্বর"
+              className="w-full rounded-xl border border-[var(--border)] bg-transparent px-4 py-3.5 text-[16px] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30"
+              value={identifier} onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="you@gmail.com / 017xxxxxxxx / ইউজারনেম" autoComplete="username" autoFocus />
           </div>
           <div>
             <label htmlFor="password" className={labelCls}>পাসওয়ার্ড / PIN</label>
-            <input {...FIELDS.login.password} id="password" aria-label="পাসওয়ার্ড" type="password" className={inputCls} value={password}
-              onChange={(e) => setPassword(e.target.value)} placeholder="••••••" autoComplete="current-password" />
+            <div className="relative">
+              <input {...FIELDS.login.password} id="password" aria-label="পাসওয়ার্ড" type={showPass ? "text" : "password"}
+                className="w-full rounded-xl border border-[var(--border)] bg-transparent px-4 py-3.5 pr-12 text-[16px] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30"
+                value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••" autoComplete="current-password" />
+              <button type="button" onClick={() => setShowPass(!showPass)}
+                aria-label={showPass ? "পাসওয়ার্ড লুকান" : "পাসওয়ার্ড দেখুন"}
+                className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--hover)]">
+                {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
           </div>
-          {error && <p role="alert" className="rounded-xl bg-red-500/10 px-4 py-2 text-sm text-red-300">{error}</p>}
-          <button type="submit" disabled={login.isPending} className="w-full rounded-full bg-[var(--accent)] py-3 font-bold text-[var(--on-accent)] disabled:opacity-60">
-            {login.isPending ? "অপেক্ষা করুন…" : "লগইন"}
-          </button>
+          {error && <p role="alert" className="rounded-xl bg-red-500/10 px-4 py-2.5 text-sm text-red-300">{error}</p>}
+          <div className="flex items-center justify-between pt-1">
+            <button type="button" onClick={onSwitch} className="rounded-full px-3 py-2 text-sm font-medium text-[var(--accent)] hover:bg-[var(--hover)]">
+              অ্যাকাউন্ট তৈরি করুন
+            </button>
+            <button type="submit" disabled={login.isPending}
+              className="rounded-full bg-[var(--accent)] px-8 py-2.5 font-medium text-[var(--on-accent)] disabled:opacity-60">
+              {login.isPending ? "অপেক্ষা করুন…" : "পরবর্তী"}
+            </button>
+          </div>
         </form>
-        <div className="mt-4 flex justify-between text-sm">
-          <button type="button" onClick={onSwitch} className="font-medium text-[var(--accent)]">
-            নতুন অ্যাকাউন্ট খুলুন
-          </button>
-        </div>
-      </Card>
+        <p className="mt-6 border-t border-[var(--border)] pt-4 text-center text-xs leading-relaxed text-[var(--dim)]">
+          Gmail/ইমেইল বা ফোন নম্বর ও পাসওয়ার্ড দিয়েই ঢুকুন। Google দিয়ে সরাসরি লগইন ও OTP পরের ধাপে আসবে।
+        </p>
+      </div>
+      {onBack && (
+        <button type="button" onClick={onBack} className="mt-5 flex items-center gap-1 rounded-full px-4 py-2 text-sm font-medium text-[var(--dim)] hover:bg-[var(--hover)] hover:text-[var(--text)]">
+          <ChevronLeft size={16} /> হোমে ফিরুন
+        </button>
+      )}
     </div>
   );
 }
 
-function SignupForm({ initialTrack, onAuth, onSwitch }: {
+function SignupForm({ initialTrack, onAuth, onSwitch, brandName = "NoorEducation", brandLogo = "", onBack }: {
   initialTrack: string; onAuth: (t: string, u: User) => void; onSwitch: () => void;
+  brandName?: string; brandLogo?: string; onBack?: () => void;
 }) {
   const [name, setName] = useState("");
   const [identifier, setIdentifier] = useState("");
@@ -1769,9 +2072,15 @@ function SignupForm({ initialTrack, onAuth, onSwitch }: {
     signup.mutate();
   };
   return (
-    <div className="mx-auto max-w-md py-10">
-      <Card>
-        <h1 className="text-2xl font-bold">অ্যাকাউন্ট খুলুন</h1>
+    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
+      <div className="w-full max-w-[460px] rounded-[28px] border border-[var(--border)] bg-[var(--surface)] px-6 py-9 shadow-2xl sm:px-10">
+        <div className="text-center">
+          {brandLogo
+            ? <img src={brandLogo} alt="" className="mx-auto h-14 w-16 rounded-2xl object-cover" />
+            : <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent)] text-2xl" aria-hidden>📚</span>}
+          <h1 className="mt-4 text-[26px] font-medium leading-tight">অ্যাকাউন্ট খুলুন</h1>
+          <p className="mt-1 text-[15px] text-[var(--dim)]"><span className="font-medium text-[var(--text)]">{brandName}</span>-এ পড়াশোনা শুরু করুন</p>
+        </div>
         <p className="mt-1 text-sm text-[var(--dim)]">Gmail/ইমেইল অথবা ফোন নম্বর ও পাসওয়ার্ড দিয়ে অ্যাকাউন্ট খুলুন। Google দিয়ে সরাসরি লগইন ও OTP পরের ধাপে আসবে। আপনার ভুল, সেভ করা প্রশ্ন আর অগ্রগতি এই অ্যাকাউন্টেই জমা থাকবে।</p>
         <form onSubmit={submit} className="mt-5 space-y-4">
           <div>
@@ -1815,7 +2124,12 @@ function SignupForm({ initialTrack, onAuth, onSwitch }: {
           </button>
         </form>
         <button type="button" onClick={onSwitch} className="mt-4 text-sm font-medium text-[var(--accent)]">আগেই অ্যাকাউন্ট আছে? লগইন করুন</button>
-      </Card>
+      </div>
+      {onBack && (
+        <button type="button" onClick={onBack} className="mt-5 flex items-center gap-1 rounded-full px-4 py-2 text-sm font-medium text-[var(--dim)] hover:bg-[var(--hover)] hover:text-[var(--text)]">
+          <ChevronLeft size={16} /> হোমে ফিরুন
+        </button>
+      )}
     </div>
   );
 }
@@ -2426,12 +2740,12 @@ function QuestionCard({ q, token, canRecord, saved, bookMode, indexLabel, showSt
         <span className="ml-auto flex items-center gap-1">
           <button type="button" onClick={() => setReportOpen(true)}
             aria-label={reported ? "রিপোর্ট করা হয়েছে, আবার দেখুন" : "প্রশ্নে সমস্যা থাকলে রিপোর্ট করুন"} title="ভুল রিপোর্ট করুন"
-            className={`flex h-10 items-center gap-1.5 rounded-full px-3 font-bold ${reported ? "bg-red-500/20 text-red-300" : "text-[var(--dim)] hover:bg-[var(--surface2)]"}`}>
+            className={`flex h-10 items-center gap-1.5 rounded-full px-3 font-bold ${reported ? "bg-red-500/20 text-red-300" : "text-[var(--dim)] hover:bg-[var(--hover)]"}`}>
             <Flag size={18} /> রিপোর্ট
           </button>
           <button type="button" onClick={() => toggleSave.mutate()} disabled={toggleSave.isPending}
             aria-label={isSaved ? "সেভ সরিয়ে ফেলুন" : "প্রশ্নটি সেভ করুন"} aria-pressed={isSaved} title="সেভ করুন"
-            className={`flex h-8 items-center gap-1 rounded-full px-2.5 text-sm font-semibold ${isSaved ? "bg-[var(--amber)] text-black" : "text-[var(--dim)] hover:bg-[var(--surface2)]"}`}>
+            className={`flex h-8 items-center gap-1 rounded-full px-2.5 text-sm font-semibold ${isSaved ? "bg-[var(--amber)] text-black" : "text-[var(--dim)] hover:bg-[var(--hover)]"}`}>
             <Bookmark size={16} />{isSaved ? "সেভ করা" : "সেভ"}
           </button>
         </span>
@@ -2476,9 +2790,10 @@ function QuestionCard({ q, token, canRecord, saved, bookMode, indexLabel, showSt
                 : `ভুল হয়েছে। সঠিক উত্তর: ${LETTERS[q.correctIndex]}. ${q.options[q.correctIndex] ?? ""}${xpResult && xpResult.xpEarned > 0 ? ` (+${bn(xpResult.xpEarned)} XP)` : " — প্রশ্নটি স্মার্ট রিভিশনে যোগ হয়েছে"}`}
             </p>
           )}
+          <BookQuoteBlock q={q} />
           {q.explanation && (
             <>
-              <h3 className="mt-2 text-sm font-bold text-[var(--accent)]">ব্যাখ্যা</h3>
+              <h3 className="mt-3 text-sm font-bold text-[var(--accent)]">ব্যাখ্যা</h3>
               <p className="mt-1 leading-relaxed text-[var(--text)]/90">{q.explanation}</p>
             </>
           )}
@@ -3050,7 +3365,7 @@ function ReadList({ token, user, ctx, onBack, onPremium, goPractice, onExplanati
         <PremiumBanner onPremium={onPremium} />
 
         {data.isPending ? (
-          <p className="py-12 text-center text-[var(--dim)]">প্রশ্ন লোড হচ্ছে…</p>
+          <AppSkeleton label="প্রশ্ন লোড হচ্ছে" />
         ) : data.isError ? (
           <p role="alert" className="py-12 text-center text-red-300">{errMsg(data.error)}</p>
         ) : questions.length === 0 ? (
@@ -3130,12 +3445,12 @@ function CqCard({ q, token, saved, indexLabel, onPremium, bookMode = false }: {
         <span className="ml-auto flex items-center gap-1">
           <button type="button" onClick={() => setReportOpen(true)}
             aria-label={reported ? "রিপোর্ট করা হয়েছে" : "প্রশ্নে সমস্যা থাকলে রিপোর্ট করুন"}
-            className={`flex h-10 items-center gap-1.5 rounded-full px-3 font-bold ${reported ? "bg-red-500/20 text-red-300" : "text-[var(--dim)] hover:bg-[var(--surface2)]"}`}>
+            className={`flex h-10 items-center gap-1.5 rounded-full px-3 font-bold ${reported ? "bg-red-500/20 text-red-300" : "text-[var(--dim)] hover:bg-[var(--hover)]"}`}>
             <Flag size={18} /> রিপোর্ট
           </button>
           <button type="button" onClick={() => toggleSave.mutate()} disabled={toggleSave.isPending}
             aria-label={isSaved ? "সেভ সরিয়ে ফেলুন" : "প্রশ্নটি সেভ করুন"} aria-pressed={isSaved}
-            className={`flex h-8 items-center gap-1 rounded-full px-2.5 text-sm font-semibold ${isSaved ? "bg-[var(--amber)] text-black" : "text-[var(--dim)] hover:bg-[var(--surface2)]"}`}>
+            className={`flex h-8 items-center gap-1 rounded-full px-2.5 text-sm font-semibold ${isSaved ? "bg-[var(--amber)] text-black" : "text-[var(--dim)] hover:bg-[var(--hover)]"}`}>
             <Bookmark size={16} />{isSaved ? "সেভ করা" : "সেভ"}
           </button>
         </span>
@@ -3239,7 +3554,7 @@ function CqList({ token, card, onBack, onPremium, searchQuery = "" }: {
           <span className="ml-auto self-center text-sm text-[var(--dim)]">{bn(questions.length)}টি CQ</span>
         </div>
         {data.isPending ? (
-          <p className="py-12 text-center text-[var(--dim)]">লোড হচ্ছে…</p>
+          <AppSkeleton />
         ) : questions.length === 0 ? (
           <Card className="mt-4 text-center">
             <p className="font-bold">এই বিষয়ে এখনো CQ নেই</p>
@@ -3499,7 +3814,7 @@ function PracticeList({ token, user, filters, setFilters, title, onBack, onExpla
     <div className="py-3">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={onBack} aria-label="প্রশ্নব্যাংকে ফিরুন"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface2)] hover:bg-[var(--border)]">
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface2)] hover:bg-[var(--active)]">
           <ChevronLeft size={19} />
         </button>
         <div className="min-w-0">
@@ -3510,7 +3825,7 @@ function PracticeList({ token, user, filters, setFilters, title, onBack, onExpla
         </div>
         <span className="ml-auto flex shrink-0 gap-1.5">
           <button type="button" onClick={onExplanation}
-            className="flex items-center gap-1.5 rounded-full bg-[var(--surface2)] px-3.5 py-2 text-sm font-bold hover:bg-[var(--border)]">
+            className="flex items-center gap-1.5 rounded-full bg-[var(--surface2)] px-3.5 py-2 text-sm font-bold hover:bg-[var(--active)]">
             <PlaySquare size={16} /> <span className="hidden sm:inline">ব্যাখ্যা ভিডিও</span><span className="sm:hidden">ভিডিও</span>
           </button>
         </span>
@@ -3529,13 +3844,13 @@ function PracticeList({ token, user, filters, setFilters, title, onBack, onExpla
               className="h-9 w-full rounded-full border border-[var(--border)] bg-[var(--surface)] pl-9 pr-8 text-sm outline-none placeholder:text-[var(--dim)] focus:border-[var(--accent)]" />
             {filters.search && (
               <button type="button" aria-label="খোঁজা মুছুন" onClick={() => set({ search: "" })}
-                className="absolute right-1 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)]">
+                className="absolute right-1 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--hover)]">
                 <X size={15} />
               </button>
             )}
           </div>
           <button type="button" onClick={() => setShowFilters(true)} aria-haspopup="dialog"
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--surface2)] px-3.5 text-sm font-bold hover:bg-[var(--border)]">
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--surface2)] px-3.5 text-sm font-bold hover:bg-[var(--active)]">
             <SlidersHorizontal size={15} /> ফিল্টার
             {activeContext.length > 0 && (
               <span className="rounded-full bg-[var(--accent)] px-1.5 text-[11px] font-bold text-[var(--on-accent)]">{bn(activeContext.length)}</span>
@@ -3593,7 +3908,7 @@ function PracticeList({ token, user, filters, setFilters, title, onBack, onExpla
       )}
 
       {data.isPending ? (
-        <p className="py-12 text-center text-[var(--dim)]">প্রশ্ন লোড হচ্ছে…</p>
+        <AppSkeleton label="প্রশ্ন লোড হচ্ছে" />
       ) : data.isError ? (
         <p role="alert" className="py-12 text-center text-red-300">{errMsg(data.error)}</p>
       ) : questions.length === 0 ? (
@@ -3657,7 +3972,7 @@ function PersonalSection({ token, kind, goPractice, go, searchQuery = "" }: {
         ))}
       </div>
       {my.isPending ? (
-        <p className="py-12 text-center text-[var(--dim)]">লোড হচ্ছে…</p>
+        <AppSkeleton />
       ) : items.length === 0 ? (
         <Card className="mt-5 text-center">
           <p className="text-4xl" aria-hidden>{kind === "saved" ? "☆" : "🎉"}</p>
@@ -3995,7 +4310,7 @@ function ExamStartPage({ token, user, spec, onBack, onLaunched, goPractice, open
   return (
     <div className="py-6">
       <button type="button" onClick={onBack} aria-label="পরীক্ষার তালিকায় ফিরুন"
-        className="mb-4 flex h-9 items-center gap-1 rounded-full bg-[var(--surface2)] pl-2 pr-3.5 text-sm font-bold hover:bg-[var(--border)]">
+        className="mb-4 flex h-9 items-center gap-1 rounded-full bg-[var(--surface2)] pl-2 pr-3.5 text-sm font-bold hover:bg-[var(--active)]">
         <ChevronLeft size={17} /> ব্যাক
       </button>
       <ExamStartPanel token={token} spec={spec} onLaunched={onLaunched}
@@ -4486,7 +4801,7 @@ function ExamSection({ token, initialName, go, goPractice, onLaunched, openResul
 
 
 
-      {catalog.isPending ? <p className="py-12 text-center text-[var(--dim)]">লোড হচ্ছে…</p>
+      {catalog.isPending ? <AppSkeleton />
         : catalog.isError ? <p role="alert" className="py-12 text-center text-red-300">{errMsg(catalog.error)}</p>
         : d && (
           <>
@@ -4995,12 +5310,12 @@ function ReviewCard({ q, chosenIndex, token, saved, indexLabel }: {
         <span className="ml-auto flex items-center gap-1">
           <button type="button" onClick={() => setReportOpen(true)}
             aria-label={reported ? "রিপোর্ট করা হয়েছে" : "প্রশ্নে সমস্যা থাকলে রিপোর্ট করুন"} title="ভুল রিপোর্ট করুন"
-            className={`flex h-10 items-center gap-1.5 rounded-full px-3 font-bold ${reported ? "bg-red-500/20 text-red-300" : "text-[var(--dim)] hover:bg-[var(--surface2)]"}`}>
+            className={`flex h-10 items-center gap-1.5 rounded-full px-3 font-bold ${reported ? "bg-red-500/20 text-red-300" : "text-[var(--dim)] hover:bg-[var(--hover)]"}`}>
             <Flag size={18} /> রিপোর্ট
           </button>
           <button type="button" onClick={() => toggleSave.mutate()} disabled={toggleSave.isPending}
             aria-label={isSaved ? "সেভ সরিয়ে ফেলুন" : "প্রশ্নটি সেভ করুন"} aria-pressed={isSaved}
-            className={`flex h-8 items-center gap-1 rounded-full px-2.5 text-sm font-semibold ${isSaved ? "bg-[var(--amber)] text-black" : "text-[var(--dim)] hover:bg-[var(--surface2)]"}`}>
+            className={`flex h-8 items-center gap-1 rounded-full px-2.5 text-sm font-semibold ${isSaved ? "bg-[var(--amber)] text-black" : "text-[var(--dim)] hover:bg-[var(--hover)]"}`}>
             <Bookmark size={16} />{isSaved ? "সেভ করা" : "সেভ"}
           </button>
         </span>
@@ -5030,8 +5345,9 @@ function ReviewCard({ q, chosenIndex, token, saved, indexLabel }: {
         })}
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>}
-      {(q.explanation || q.videoId) && (
+      {(q.explanation || q.videoId || (q as any).bookQuote) && (
         <div className="mt-4 rounded-xl bg-[var(--surface2)] p-4">
+          <BookQuoteBlock q={q} />
           {q.explanation && (
             <>
               <h3 className="text-sm font-bold text-[var(--accent)]">ব্যাখ্যা</h3>
@@ -5258,7 +5574,7 @@ function LeaderboardSection({ token, go, openProfile, challengeBattle, searchQue
       </div>
 
       <SearchBanner query={searchQuery} count={visibleEntries.length} />
-      {league.isPending ? <p className="py-12 text-center text-[var(--dim)]">লোড হচ্ছে…</p>
+      {league.isPending ? <AppSkeleton />
         : league.isError ? <p role="alert" className="py-8 text-center text-red-300">{errMsg(league.error)}</p>
         : d && visibleEntries.length === 0 ? (
           <Card className="mt-5 text-center">
@@ -5486,7 +5802,7 @@ function ProgressSection({ token, user, goPractice, go, openSubjectProgress }: {
     <div className="py-6">
       <h2 className="text-2xl font-bold">প্রগ্রেস</h2>
       <p className="mt-1 text-sm text-[var(--dim)]">{user.name} · {TRACK_BN[user.track] ?? user.track} — আপনার অগ্রগতি এক নজরে।</p>
-      {my.isPending ? <p className="py-12 text-center text-[var(--dim)]">লোড হচ্ছে…</p> : d && (
+      {my.isPending ? <AppSkeleton /> : d && (
         <>
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Stat label="🔥 স্ট্রিক" value={`${bn(d.stats.streak)} দিন`} />
@@ -6002,11 +6318,13 @@ interface QForm {
   chapter: string; topic: string; subtopic: string; tags: string;
   paper: string; year: string; difficulty: string; track: string;
   stimulus: string; qtype: string; parts: { label: string; text: string; answer: string }[];
+  bookId: string; bookPage: string; bookQuote: string;
 }
 const EMPTY_QFORM: QForm = {
   text: "", options: ["", "", "", ""], correctIndex: 0, explanation: "", video: "",
   sources: "", exerciseType: "direct", author: "", subject: "", chapter: "", topic: "", subtopic: "", tags: "", paper: "",
   year: "", difficulty: "medium", track: "HSC", stimulus: "", qtype: "mcq", parts: [],
+  bookId: "", bookPage: "", bookQuote: "",
 };
 
 const QDB_COLUMNS = "id,track,subject,paper,chapter,topic,subtopic,type,question,option_a,option_b,option_c,option_d,correct_option,explanation,source,year,difficulty,exercise_type,author,video_url,tags,stimulus";
@@ -6665,6 +6983,84 @@ function AdminBranding({ token }: { token: string }) {
   );
 }
 
+/** বইয়ের অধ্যায়/টপিক/সাবটপিক — books.tsx না ছুঁয়ে App থেকে upsertBook-এ পাঠানো হয়। */
+function AdminBookTaxonomy({ token }: { token: string }) {
+  const queryClient = useQueryClient();
+  const booksQ = useQuery({ queryKey: ["books", token], queryFn: () => api.listBooks({ token }) });
+  const books: any[] = booksQ.data?.books ?? [];
+  const [bookId, setBookId] = useState("");
+  const [chapter, setChapter] = useState("");
+  const [topic, setTopic] = useState("");
+  const [subtopic, setSubtopic] = useState("");
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
+  const pick = (id: string) => {
+    setBookId(id); setMsg(""); setError("");
+    const b = books.find((x) => String(x.id) === id);
+    setChapter(b?.chapter ?? ""); setTopic(b?.topic ?? ""); setSubtopic(b?.subtopic ?? "");
+  };
+  const save = useMutation({
+    mutationFn: () => {
+      const b = books.find((x) => String(x.id) === bookId);
+      if (!b) throw new Error("আগে একটি বই বাছুন।");
+      return api.upsertBook({
+        token, id: b.id, title: b.title, subject: b.subject, track: b.track,
+        classLabel: b.classLabel, coverColor: b.coverColor, coverEmoji: b.coverEmoji,
+        coverUrl: b.coverUrl, driveUrl: b.driveUrl, description: b.description,
+        pages: b.pages ?? 0,
+        chapter: chapter.trim(), topic: topic.trim(), subtopic: subtopic.trim(),
+      });
+    },
+    onSuccess: () => {
+      setMsg("বইয়ের অধ্যায়/টপিক/সাবটপিক সেভ হয়েছে।"); setError("");
+      queryClient.invalidateQueries({ queryKey: ["books"] });
+    },
+    onError: (e) => setError(errMsg(e)),
+  });
+  return (
+    <Card className="mt-4">
+      <h3 className="font-medium">📖 বইয়ের অধ্যায় / টপিক / সাবটপিক</h3>
+      <p className="mt-1 text-sm text-[var(--dim)]">
+        বই বেছে তার অধ্যায়, টপিক ও সাবটপিক বসান — প্রশ্নের ব্যাখ্যা থেকে “বইয়ে দেখুন” দিলে ছাত্র ঠিক সেই জায়গায় পৌঁছাবে।
+      </p>
+      {msg && <p role="status" className="mt-3 rounded-xl bg-green-500/10 px-4 py-2 text-sm text-green-300">{msg}</p>}
+      {error && <p role="alert" className="mt-3 rounded-xl bg-red-500/10 px-4 py-2 text-sm text-red-300">{error}</p>}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <label htmlFor="book-tax-book" className={labelCls}>বই বাছুন</label>
+          <select id="book-tax-book" aria-label="বই বাছুন" className={inputCls} value={bookId}
+            onChange={(e) => pick(e.target.value)}>
+            <option value="">— বই বাছুন —</option>
+            {books.map((b) => <option key={b.id} value={b.id}>{b.title} ({b.subject})</option>)}
+          </select>
+          {books.length === 0 && !booksQ.isPending && (
+            <p className="mt-1.5 text-sm text-[var(--dim)]">এখনো কোনো বই নেই — নিচের ফর্মে আগে বই যোগ করুন।</p>
+          )}
+        </div>
+        <div>
+          <label htmlFor="book-tax-chapter" className={labelCls}>অধ্যায়</label>
+          <input id="book-tax-chapter" aria-label="বইয়ের অধ্যায়" className={inputCls} value={chapter}
+            onChange={(e) => setChapter(e.target.value)} placeholder="যেমন: গুণগত রসায়ন" />
+        </div>
+        <div>
+          <label htmlFor="book-tax-topic" className={labelCls}>টপিক</label>
+          <input id="book-tax-topic" aria-label="বইয়ের টপিক" className={inputCls} value={topic}
+            onChange={(e) => setTopic(e.target.value)} placeholder="যেমন: বাফার দ্রবণ" />
+        </div>
+        <div>
+          <label htmlFor="book-tax-subtopic" className={labelCls}>সাবটপিক</label>
+          <input id="book-tax-subtopic" aria-label="বইয়ের সাবটপিক" className={inputCls} value={subtopic}
+            onChange={(e) => setSubtopic(e.target.value)} placeholder="যেমন: বাফার দ্রবণের pH" />
+        </div>
+      </div>
+      <button type="button" disabled={!bookId || save.isPending} onClick={() => save.mutate()}
+        className="mt-4 rounded-full bg-[var(--accent)] px-6 py-2.5 font-bold text-[var(--on-accent)] disabled:opacity-50">
+        {save.isPending ? "সেভ হচ্ছে…" : "অধ্যায়/টপিক সেভ করুন"}
+      </button>
+    </Card>
+  );
+}
+
 function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: string }) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<"overview" | "branding" | "control" | "questions" | "add" | "bulk" | "qdb" | "tags" | "students" | "reports" | "exams" | "studio" | "lessons" | "explanation" | "admission" | "groups" | "game" | "content" | "sync" | "discussion" | "books">("overview");
@@ -6681,6 +7077,11 @@ function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: 
   const [tagValue, setTagValue] = useState("");
 
   const admin = useQuery({ queryKey: ["admin", token], queryFn: () => api.adminOverview({ token }) });
+  const adminBooksQ = useQuery({
+    queryKey: ["books", token], queryFn: () => api.listBooks({ token }),
+    enabled: tab === "add",
+  });
+  const adminBooks: any[] = adminBooksQ.data?.books ?? [];
   const d: AdminData | undefined = admin.data;
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["admin"] });
@@ -6705,6 +7106,9 @@ function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: 
         difficulty: form.difficulty as "easy" | "medium" | "hard",
         track: form.track as Track,
         stimulus: form.stimulus,
+        bookId: form.bookId ? Number(form.bookId) : null,
+        bookPage: form.bookPage ? Number(form.bookPage) : null,
+        bookQuote: form.bookQuote.trim(),
         qtype: form.qtype as "mcq" | "cq",
         parts: form.parts.filter((p) => p.text.trim()),
       },
@@ -6745,6 +7149,9 @@ function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: 
       tags: q.tags.join(", "), paper: q.paper, year: q.year ? String(q.year) : "",
       difficulty: q.difficulty, track: q.track,
       stimulus: q.stimulus, qtype: q.qtype, parts: q.parts.map((p) => ({ ...p })),
+      bookId: (q as any).bookId ? String((q as any).bookId) : "",
+      bookPage: (q as any).bookPage ? String((q as any).bookPage) : "",
+      bookQuote: (q as any).bookQuote ?? "",
     });
     setTab("add");
   };
@@ -6799,12 +7206,12 @@ function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: 
         ))}
       </div>
 
-      {admin.isPending ? <p className="py-12 text-center text-[var(--dim)]">লোড হচ্ছে…</p> : d && (
+      {admin.isPending ? <AppSkeleton label="অ্যাডমিন প্যানেল লোড হচ্ছে" /> : d && (
         <>
           {tab === "branding" && <AdminBranding token={token} />}
           {tab === "control" && <AdminControl token={token} />}
           {tab === "studio" && <AdminStudio token={token} />}
-          {tab === "books" && <AdminBooks token={token} />}
+          {tab === "books" && (<><AdminBookTaxonomy token={token} /><AdminBooks token={token} /></>)}
           {tab === "exams" && <AdminExams token={token} questions={d.questions} />}
           {tab === "game" && <AdminGamification token={token} />}
           {tab === "content" && <div className="mt-4"><AdminContent token={token} /></div>}
@@ -6961,6 +7368,39 @@ function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: 
                   <input {...FIELDS.upsertQuestion.question.video} id="q-video" aria-label="ব্যাখ্যার ভিডিও লিংক" className={inputCls} value={form.video}
                     onChange={(e) => setForm({ ...form, video: e.target.value })} placeholder="https://www.youtube.com/watch?v=…" />
                 </div>
+                <fieldset className="rounded-2xl border border-[var(--border)] p-4">
+                  <legend className="px-2 text-sm font-bold text-[var(--accent)]">📖 বইয়ের রেফারেন্স (ঐচ্ছিক)</legend>
+                  <p className="-mt-1 text-sm text-[var(--dim)]">
+                    বই, পৃষ্ঠা ও বইয়ের লেখা দিলে ব্যাখ্যার উপরে “📖 বই থেকে” উদ্ধৃতি আর “বইয়ে দেখুন” বাটন দেখাবে।
+                  </p>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                    <div className="sm:col-span-2">
+                      <label htmlFor="q-book" className={labelCls}>বই বাছুন</label>
+                      <select id="q-book" aria-label="বই বাছুন" className={inputCls} value={form.bookId}
+                        onChange={(e) => setForm({ ...form, bookId: e.target.value })}>
+                        <option value="">— বই নেই —</option>
+                        {adminBooks.map((b) => (
+                          <option key={b.id} value={b.id}>{b.title} ({b.subject})</option>
+                        ))}
+                      </select>
+                      {adminBooks.length === 0 && !adminBooksQ.isPending && (
+                        <p className="mt-1.5 text-sm text-[var(--dim)]">কোনো বই নেই — “বই ব্যবস্থাপনা” ট্যাবে আগে বই যোগ করুন।</p>
+                      )}
+                    </div>
+                    <div>
+                      <label htmlFor="q-book-page" className={labelCls}>পৃষ্ঠা নম্বর</label>
+                      <input id="q-book-page" aria-label="বইয়ের পৃষ্ঠা নম্বর" type="number" min={1} className={inputCls}
+                        value={form.bookPage} onChange={(e) => setForm({ ...form, bookPage: e.target.value })}
+                        placeholder="যেমন: ১২৩ / 123" />
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <label htmlFor="q-book-quote" className={labelCls}>বই থেকে উদ্ধৃতি (quote)</label>
+                    <textarea id="q-book-quote" aria-label="বই থেকে উদ্ধৃতি" className={inputCls} rows={3}
+                      value={form.bookQuote} onChange={(e) => setForm({ ...form, bookQuote: e.target.value })}
+                      placeholder="বইয়ের যে লাইন/অনুচ্ছেদ থেকে উত্তর আসে, সেটা এখানে লিখুন" />
+                  </div>
+                </fieldset>
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div>
                     <label htmlFor="q-subject" className={labelCls}>বিষয় *</label>
@@ -8505,7 +8945,7 @@ function AdminExams({ token, questions }: { token: string; questions: Question[]
                                   const tmp = next[i - 1] as number; next[i - 1] = next[i] as number; next[i] = tmp;
                                   return next;
                                 })}
-                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-[var(--border)] disabled:opacity-30">
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-[var(--active)] disabled:opacity-30">
                                 <ChevronUp size={16} />
                               </button>
                               <button type="button" disabled={i === setQIds.length - 1} aria-label={`প্রশ্ন নিচে নিন: ${q?.text ?? id}`}
@@ -8514,12 +8954,12 @@ function AdminExams({ token, questions }: { token: string; questions: Question[]
                                   const tmp = next[i + 1] as number; next[i + 1] = next[i] as number; next[i] = tmp;
                                   return next;
                                 })}
-                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-[var(--border)] disabled:opacity-30">
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-[var(--active)] disabled:opacity-30">
                                 <ChevronDown size={16} />
                               </button>
                               <button type="button" aria-label={`সেট থেকে সরান: ${q?.text ?? id}`}
                                 onClick={() => setSetQIds(setQIds.filter((x) => x !== id))}
-                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-red-300 hover:bg-[var(--border)]">
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-red-300 hover:bg-[var(--active)]">
                                 <X size={16} />
                               </button>
                             </li>
@@ -9095,7 +9535,7 @@ function LessonsHome({ token, openChapter, openClass, goExam, searchQuery = "" }
                                         <li key={cls.id}>
                                           <button type="button" onClick={() => openClass(cls.id)}
                                             aria-label={`ক্লাস দেখুন: ${cls.title}`}
-                                            className="flex w-full items-center gap-3 p-3 text-left hover:bg-[var(--surface2)] sm:p-3.5">
+                                            className="flex w-full items-center gap-3 p-3 text-left hover:bg-[var(--hover)] sm:p-3.5">
                                             <span className="w-7 shrink-0 text-center text-sm font-bold text-[var(--dim)]" aria-hidden>{bn(i + 1)}</span>
                                             <span className="relative hidden w-32 shrink-0 overflow-hidden rounded-xl sm:block">
                                               <ClassThumb cls={cls} className="aspect-video w-full" />
@@ -9721,7 +10161,7 @@ function LessonVideoPage({ token, classId, onBack, openClass, go }: {
             const Icon = item.icon;
             return (
               <button key={item.view} type="button" onClick={() => go(item.view)} aria-label={item.label} title={item.label}
-                className={`flex h-11 w-11 items-center justify-center rounded-xl ${item.view === "lessons" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]"}`}>
+                className={`flex h-11 w-11 items-center justify-center rounded-xl ${item.view === "lessons" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--dim)] hover:bg-[var(--hover)] hover:text-[var(--text)]"}`}>
                 <Icon size={20} />
               </button>
             );
@@ -9829,7 +10269,7 @@ function LessonVideoPage({ token, classId, onBack, openClass, go }: {
                           <button type="button" onClick={() => openClass(item.id)}
                             aria-label={`প্লেলিস্ট ক্লাস ${bn(i + 1)}: ${item.title}`}
                             aria-current={item.id === cls.id ? "true" : undefined}
-                            className={`flex w-full items-center gap-2.5 rounded-xl p-2 text-left ${item.id === cls.id ? "bg-[var(--accent)]/15 outline outline-1 outline-[var(--accent)]" : "hover:bg-[var(--surface2)]"}`}>
+                            className={`flex w-full items-center gap-2.5 rounded-xl p-2 text-left ${item.id === cls.id ? "bg-[var(--accent)]/15 outline outline-1 outline-[var(--accent)]" : "hover:bg-[var(--hover)]"}`}>
                             <span className="w-6 shrink-0 text-center font-bold text-[var(--dim)]">{bn(i + 1)}</span>
                             <ClassThumb cls={item} className="aspect-video w-24 shrink-0 rounded-lg" />
                             <span className="min-w-0 flex-1">
@@ -11283,7 +11723,7 @@ function FriendsPage({ token, go, openProfile, searchQuery = "" }: {
         )}
       </form>
 
-      {friends.isPending ? <p className="py-12 text-center text-[var(--dim)]">লোড হচ্ছে…</p>
+      {friends.isPending ? <AppSkeleton />
         : friends.isError ? <p role="alert" className="py-8 text-center text-red-300">{errMsg(friends.error)}</p>
         : d && (
           <>
@@ -11372,7 +11812,7 @@ function ActivitiesPage({ token, go, openProfile, searchQuery = "" }: {
         ))}
       </div>
       <SearchBanner query={searchQuery} count={visibleItems.length} />
-      {activities.isPending ? <p className="py-12 text-center text-[var(--dim)]">লোড হচ্ছে…</p>
+      {activities.isPending ? <AppSkeleton />
         : activities.isError ? <p role="alert" className="py-8 text-center text-red-300">{errMsg(activities.error)}</p>
         : d && visibleItems.length === 0 ? (
           <Card className="mt-5 text-center">
@@ -11891,7 +12331,7 @@ function RevisionPage({ token, go, searchQuery = "" }: { token: string; go: (v: 
         ভুল করা ও সেভ করা প্রশ্ন ঠিক সময়ে আবার আসে — সঠিক হলে ব্যবধান বাড়ে (১ → ৩ → ৭ → ১৫ → ৩০ দিন),
         ভুল হলে আবার ১ দিন থেকে শুরু। এভাবেই প্রশ্ন মনে গেঁথে যায়।
       </p>
-      {revision.isPending ? <p className="py-12 text-center text-[var(--dim)]">লোড হচ্ছে…</p>
+      {revision.isPending ? <AppSkeleton />
         : revision.isError ? <p role="alert" className="py-8 text-center text-red-300">{errMsg(revision.error)}</p>
         : d && (
           <>
@@ -12113,7 +12553,7 @@ function SubjectProgressPage({ token, subject, onBack, goPractice }: {
       <button type="button" onClick={onBack} className="text-sm font-medium text-[var(--accent)]">← প্রগ্রেসে ফিরুন</button>
       <h2 className="mt-2 text-2xl font-bold">{subject} — বিস্তারিত রিপোর্ট</h2>
       <BookModeFab bookMode={bookMode} onToggle={() => setBookMode(!bookMode)} />
-      {progress.isPending ? <p className="py-12 text-center text-[var(--dim)]">লোড হচ্ছে…</p>
+      {progress.isPending ? <AppSkeleton />
         : progress.isError ? <p role="alert" className="py-8 text-center text-red-300">{errMsg(progress.error)}</p>
         : d && (
           <>
@@ -12214,7 +12654,7 @@ function StudentProfilePage({ token, userId, onBack, go, challengeBattle }: {
   return (
     <div className="mx-auto max-w-3xl py-6">
       <button type="button" onClick={onBack} className="text-sm font-medium text-[var(--accent)]">← ফিরুন</button>
-      {profile.isPending ? <p className="py-12 text-center text-[var(--dim)]">লোড হচ্ছে…</p>
+      {profile.isPending ? <AppSkeleton />
         : profile.isError ? <p role="alert" className="py-8 text-center text-red-300">{errMsg(profile.error)}</p>
         : d && (
           <>
@@ -12732,7 +13172,7 @@ function AdminBatch1({ token, section }: {
         className="rounded-full border border-red-500/60 px-4 py-1.5 text-sm font-semibold text-red-300">মুছুন</button>
     );
 
-  if (data.isPending) return <p className="py-12 text-center text-[var(--dim)]">লোড হচ্ছে…</p>;
+  if (data.isPending) return <AppSkeleton />;
   if (data.isError || !d) return <p role="alert" className="py-12 text-center text-red-300">{data.isError ? errMsg(data.error) : "ডেটা পাওয়া যায়নি"}</p>;
 
   return (
@@ -13461,7 +13901,7 @@ function VcVideoCard({ video, channel, actions, progressPct = 0, inWatchLater = 
         <div className="relative shrink-0">
           <button type="button" aria-label={`আরও অপশন: ${video.title}`} aria-expanded={menuOpen}
             onClick={() => setMenuOpen(!menuOpen)}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)]">
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--hover)]">
             <MoreVertical size={18} />
           </button>
           {menuOpen && (
@@ -13474,7 +13914,7 @@ function VcVideoCard({ video, channel, actions, progressPct = 0, inWatchLater = 
               ] as [string, () => void][]).map(([label, fn]) => (
                 <button key={label} type="button"
                   onClick={() => { setMenuOpen(false); fn(); }}
-                  className="block w-full px-4 py-2 text-left text-sm hover:bg-[var(--surface2)]">
+                  className="block w-full px-4 py-2 text-left text-sm hover:bg-[var(--hover)]">
                   {label}
                 </button>
               ))}
@@ -13554,11 +13994,11 @@ function VcSubscribeButton({ token, channel, subscribed, bell, onRequireLogin }:
       {bellOpen && (
         <span className="absolute right-0 top-11 z-30 block w-56 rounded-xl border border-[var(--border)] bg-[var(--surface)] py-1.5 shadow-2xl">
           <button type="button" onClick={() => setBell.mutate("all")}
-            className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm hover:bg-[var(--surface2)]">
+            className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm hover:bg-[var(--hover)]">
             <BellRing size={16} /> সব নতুন ভিডিওর খবর {bell !== "none" && <Check size={15} className="ml-auto" />}
           </button>
           <button type="button" onClick={() => setBell.mutate("none")}
-            className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm hover:bg-[var(--surface2)]">
+            className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm hover:bg-[var(--hover)]">
             <BellOff size={16} /> কোনো খবর নয় {bell === "none" && <Check size={15} className="ml-auto" />}
           </button>
         </span>
@@ -13737,13 +14177,13 @@ function VcSaveModal({ token, video, catalog, onClose, toast }: {
         <div className="flex items-center gap-2">
           <h3 className="font-bold">সেভ করুন</h3>
           <button type="button" aria-label="বন্ধ করুন" onClick={onClose}
-            className="ml-auto flex h-8 w-8 items-center justify-center rounded-full hover:bg-[var(--surface2)]">
+            className="ml-auto flex h-8 w-8 items-center justify-center rounded-full hover:bg-[var(--hover)]">
             <X size={18} />
           </button>
         </div>
         <p className="mt-1 line-clamp-2 text-sm text-[var(--dim)]">{video.title}</p>
         {error && <p role="alert" className="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
-        <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-[var(--surface2)]">
+        <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-[var(--hover)]">
           <input type="checkbox" aria-label="পরে দেখুন-এ সেভ করুন" checked={inWatchLater} disabled={toggleLater.isPending}
             onChange={() => toggleLater.mutate()} className="h-5 w-5 accent-[var(--accent)]" />
           <span className="font-medium">পরে দেখুন</span>
@@ -13752,7 +14192,7 @@ function VcSaveModal({ token, video, catalog, onClose, toast }: {
         {myPlaylists.map((p) => {
           const inside = p.videoIds.includes(video.id);
           return (
-            <label key={p.id} className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-[var(--surface2)]">
+            <label key={p.id} className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-[var(--hover)]">
               <input type="checkbox" aria-label={`${p.title} প্লেলিস্টে সেভ করুন`} checked={inside} disabled={setItem.isPending}
                 onChange={() => setItem.mutate({ playlistId: p.id, add: !inside })}
                 className="h-5 w-5 accent-[var(--accent)]" />
@@ -13847,7 +14287,7 @@ function VcCommentItem({ token, videoId, comment, replies, isAdmin, onChanged, t
                 <button type="submit" disabled={edit.isPending}
                   className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-sm font-bold text-[var(--on-accent)]">সেভ</button>
                 <button type="button" onClick={() => setEditing(false)}
-                  className="rounded-full px-4 py-1.5 text-sm font-medium hover:bg-[var(--surface2)]">বাতিল</button>
+                  className="rounded-full px-4 py-1.5 text-sm font-medium hover:bg-[var(--hover)]">বাতিল</button>
               </div>
             </form>
           ) : (
@@ -13857,24 +14297,24 @@ function VcCommentItem({ token, videoId, comment, replies, isAdmin, onChanged, t
           <div className="mt-1.5 flex flex-wrap items-center gap-1 text-sm text-[var(--dim)]">
             <button type="button" aria-label={`মন্তব্যে লাইক (${bn(comment.likes)})`}
               aria-pressed={comment.myReaction === 1} onClick={() => { if (token) react.mutate(1); }}
-              className={`flex items-center gap-1 rounded-full px-2 py-1 hover:bg-[var(--surface2)] ${comment.myReaction === 1 ? "font-bold text-[var(--accent)]" : ""}`}>
+              className={`flex items-center gap-1 rounded-full px-2 py-1 hover:bg-[var(--hover)] ${comment.myReaction === 1 ? "font-bold text-[var(--accent)]" : ""}`}>
               <ThumbsUp size={15} className={comment.myReaction === 1 ? "fill-current" : ""} /> {bn(comment.likes)}
             </button>
             <button type="button" aria-label="মন্তব্যে ডিসলাইক" aria-pressed={comment.myReaction === -1}
               onClick={() => { if (token) react.mutate(-1); }}
-              className={`flex items-center gap-1 rounded-full px-2 py-1 hover:bg-[var(--surface2)] ${comment.myReaction === -1 ? "font-bold text-red-400" : ""}`}>
+              className={`flex items-center gap-1 rounded-full px-2 py-1 hover:bg-[var(--hover)] ${comment.myReaction === -1 ? "font-bold text-red-400" : ""}`}>
               <ThumbsDown size={15} className={comment.myReaction === -1 ? "fill-current" : ""} />
             </button>
             {!isReply && (
               <button type="button" onClick={() => setReplyOpen(!replyOpen)}
-                className="rounded-full px-2.5 py-1 font-semibold hover:bg-[var(--surface2)]">
+                className="rounded-full px-2.5 py-1 font-semibold hover:bg-[var(--hover)]">
                 উত্তর দিন
               </button>
             )}
             {comment.isMine && !editing && (
               <>
                 <button type="button" onClick={() => { setEditText(comment.body); setEditing(true); }}
-                  className="rounded-full px-2.5 py-1 font-semibold hover:bg-[var(--surface2)]">এডিট</button>
+                  className="rounded-full px-2.5 py-1 font-semibold hover:bg-[var(--hover)]">এডিট</button>
                 <button type="button" onClick={() => remove.mutate()}
                   className="rounded-full px-2.5 py-1 font-semibold text-red-300 hover:bg-red-500/10">মুছুন</button>
               </>
@@ -13882,11 +14322,11 @@ function VcCommentItem({ token, videoId, comment, replies, isAdmin, onChanged, t
             {isAdmin && !comment.isMine && (
               <>
                 <button type="button" onClick={() => moderate.mutate(comment.pinned ? "unpin" : "pin")}
-                  className="rounded-full px-2.5 py-1 font-semibold hover:bg-[var(--surface2)]">
+                  className="rounded-full px-2.5 py-1 font-semibold hover:bg-[var(--hover)]">
                   {comment.pinned ? "পিন সরান" : "পিন করুন"}
                 </button>
                 <button type="button" onClick={() => moderate.mutate("hide")}
-                  className="rounded-full px-2.5 py-1 font-semibold hover:bg-[var(--surface2)]">লুকান</button>
+                  className="rounded-full px-2.5 py-1 font-semibold hover:bg-[var(--hover)]">লুকান</button>
                 <button type="button" onClick={() => remove.mutate()}
                   className="rounded-full px-2.5 py-1 font-semibold text-red-300 hover:bg-red-500/10">মুছুন</button>
               </>
@@ -13905,14 +14345,14 @@ function VcCommentItem({ token, videoId, comment, replies, isAdmin, onChanged, t
                 <button type="submit" disabled={reply.isPending}
                   className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-sm font-bold text-[var(--on-accent)]">উত্তর পাঠান</button>
                 <button type="button" onClick={() => setReplyOpen(false)}
-                  className="rounded-full px-4 py-1.5 text-sm font-medium hover:bg-[var(--surface2)]">বাতিল</button>
+                  className="rounded-full px-4 py-1.5 text-sm font-medium hover:bg-[var(--hover)]">বাতিল</button>
               </div>
             </form>
           )}
           {replies.length > 0 && (
             <div className="mt-2">
               <button type="button" onClick={() => setShowReplies(!showReplies)} aria-expanded={showReplies}
-                className="flex items-center gap-1 rounded-full px-2.5 py-1 text-sm font-bold text-[var(--accent)] hover:bg-[var(--surface2)]">
+                className="flex items-center gap-1 rounded-full px-2.5 py-1 text-sm font-bold text-[var(--accent)] hover:bg-[var(--hover)]">
                 {showReplies ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 {bn(replies.length)}টি উত্তর
               </button>
@@ -13972,7 +14412,7 @@ function VcComments({ token, video, user, toast, onRequireLogin }: {
       </div>
       {!user ? (
         <button type="button" onClick={onRequireLogin}
-          className="mt-4 flex w-full items-center gap-3 rounded-2xl bg-[var(--surface)] p-4 text-left hover:bg-[var(--surface2)]">
+          className="mt-4 flex w-full items-center gap-3 rounded-2xl bg-[var(--surface)] p-4 text-left hover:bg-[var(--hover)]">
           <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface2)] font-bold">?</span>
           <span>
             <span className="block font-bold">মন্তব্য করতে সাইন ইন করুন</span>
@@ -13996,7 +14436,7 @@ function VcComments({ token, video, user, toast, onRequireLogin }: {
           {error && <p role="alert" className="mt-1 text-sm text-red-300">{error}</p>}
           <div className="mt-2 flex justify-end gap-2">
             <button type="button" onClick={() => setText("")}
-              className="rounded-full px-4 py-1.5 text-sm font-medium hover:bg-[var(--surface2)]">বাতিল</button>
+              className="rounded-full px-4 py-1.5 text-sm font-medium hover:bg-[var(--hover)]">বাতিল</button>
             <button type="submit" disabled={add.isPending}
               className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60">
               মন্তব্য করুন
@@ -14137,7 +14577,7 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
   const channelPlaylists = catalog.playlists.filter((p) => p.channelId === video.channelId);
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_402px]">
       <div className="min-w-0">
         {locked ? (
           <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
@@ -14163,7 +14603,7 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
             onPlayerState={setPlayerState}
             onProgress={saveProgress} />
         )}
-        <h2 className="mt-3 text-lg font-bold leading-snug sm:text-xl">{video.title}</h2>
+        <h2 className="mt-3 text-[16px] font-medium leading-snug sm:text-[20px]">{video.title}</h2>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => channel && actions.onChannel(channel.id)}
             aria-label={`চ্যানেল: ${channel?.name ?? ""}`} className="flex items-center gap-2.5 text-left">
@@ -14187,26 +14627,26 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
             <span className="flex items-center overflow-hidden rounded-full bg-[var(--surface2)]">
               <button type="button" aria-label={`লাইক (${bn(video.likes)})`} aria-pressed={myReaction === 1}
                 onClick={() => (user ? react.mutate(1) : onRequireLogin?.())}
-                className={`flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold hover:bg-[var(--border)] ${myReaction === 1 ? "text-[var(--accent)]" : ""}`}>
+                className={`flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold hover:bg-[var(--active)] ${myReaction === 1 ? "text-[var(--accent)]" : ""}`}>
                 <ThumbsUp size={17} className={myReaction === 1 ? "fill-current" : ""} /> {bn(video.likes)}
               </button>
               <span className="h-5 w-px bg-[var(--border)]" aria-hidden />
               <button type="button" aria-label="ডিসলাইক" aria-pressed={myReaction === -1}
                 onClick={() => (user ? react.mutate(-1) : onRequireLogin?.())}
-                className={`px-3 py-2 hover:bg-[var(--border)] ${myReaction === -1 ? "text-red-400" : ""}`}>
+                className={`px-3 py-2 hover:bg-[var(--active)] ${myReaction === -1 ? "text-red-400" : ""}`}>
                 <ThumbsDown size={17} className={myReaction === -1 ? "fill-current" : ""} />
               </button>
             </span>
             <button type="button" onClick={() => actions.onShare(video)}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--surface2)] px-3.5 py-2 text-sm font-semibold hover:bg-[var(--border)]">
+              className="flex items-center gap-1.5 rounded-full bg-[var(--surface2)] px-3.5 py-2 text-sm font-semibold hover:bg-[var(--active)]">
               <Share2 size={16} /> শেয়ার
             </button>
             <button type="button" onClick={() => (user ? setSaveOpen(true) : onRequireLogin?.())}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--surface2)] px-3.5 py-2 text-sm font-semibold hover:bg-[var(--border)]">
+              className="flex items-center gap-1.5 rounded-full bg-[var(--surface2)] px-3.5 py-2 text-sm font-semibold hover:bg-[var(--active)]">
               <Bookmark size={16} /> সেভ
             </button>
             <button type="button" onClick={() => onMini(video)}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--surface2)] px-3.5 py-2 text-sm font-semibold hover:bg-[var(--border)]">
+              className="flex items-center gap-1.5 rounded-full bg-[var(--surface2)] px-3.5 py-2 text-sm font-semibold hover:bg-[var(--active)]">
               <MonitorPlay size={16} /> মিনিপ্লেয়ার
             </button>
           </div>
@@ -14347,7 +14787,7 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
                   <button type="button" onClick={() => onOpenVideo(v, playlist.id)}
                     aria-current={v.id === video.id ? "true" : undefined}
                     aria-label={`${bn(i + 1)}. ${v.title}`}
-                    className={`flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-[var(--surface2)] ${v.id === video.id ? "bg-[var(--surface2)]" : ""}`}>
+                    className={`flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-[var(--hover)] ${v.id === video.id ? "bg-[var(--surface2)]" : ""}`}>
                     <span className="w-6 shrink-0 text-center text-sm font-semibold text-[var(--dim)]">
                       {v.id === video.id ? <Play size={14} className="mx-auto fill-[var(--accent)] text-[var(--accent)]" /> : bn(i + 1)}
                     </span>
@@ -14419,7 +14859,7 @@ function VcPlaylistCard({ playlist, catalog, channelOf, onOpen, onPlayAll }: {
             ▶ সব চালান
           </span>
         </span>
-        <span className="mt-2.5 line-clamp-2 block font-semibold leading-snug">{playlist.title}</span>
+        <span className="mt-2.5 line-clamp-2 block text-[16px] font-medium leading-snug">{playlist.title}</span>
         <span className="mt-0.5 block text-sm text-[var(--dim)]">
           {channel?.name ?? "আমার প্লেলিস্ট"}{playlist.isSample ? " · নমুনা" : ""} • প্লেলিস্ট
         </span>
@@ -14755,12 +15195,12 @@ function VcPlaylistPage({ token, user, playlist, catalog, channelOf, onOpenVideo
               <span className="flex shrink-0 flex-col">
                 <button type="button" aria-label={`উপরে নিন: ${v.title}`} disabled={i === 0}
                   onClick={() => moveItem(i, -1)}
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)] disabled:opacity-30">
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--hover)] disabled:opacity-30">
                   <ChevronUp size={16} />
                 </button>
                 <button type="button" aria-label={`নিচে নিন: ${v.title}`} disabled={i === videos.length - 1}
                   onClick={() => moveItem(i, 1)}
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)] disabled:opacity-30">
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--hover)] disabled:opacity-30">
                   <ChevronDown size={16} />
                 </button>
                 <button type="button" aria-label={`প্লেলিস্ট থেকে সরান: ${v.title}`}
@@ -14936,7 +15376,7 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
     onSuccess: () => { setNewPlaylistTitle(""); invalidate(); toast("প্লেলিস্ট তৈরি হয়েছে"); },
     onError: (e) => toast(errMsg(e)),
   });
-  if (catalogQ.isPending) return <p className="py-16 text-center text-[var(--dim)]">ভিডিও ক্লাস লোড হচ্ছে…</p>;
+  if (catalogQ.isPending) return <AppSkeleton label="ভিডিও ক্লাস লোড হচ্ছে" />;
   if (!catalog) {
     return (
       <div className="py-16 text-center">
@@ -15066,7 +15506,7 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
             {removable && (
               <button type="button" aria-label={`হিস্ট্রি থেকে সরান: ${v.title}`}
                 onClick={() => clearHistoryMut.mutate(v.id)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)]">
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--hover)]">
                 <X size={16} />
               </button>
             )}
@@ -15088,8 +15528,8 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
     <div className="py-3">
       {vcStack.length > 0 && page !== "home" && (
         <button type="button" onClick={vcBack} aria-label="আগের ভিডিও পেজে ফিরুন"
-          className="mb-2 flex h-9 items-center gap-1 rounded-full bg-[var(--surface2)] pl-2 pr-3.5 text-sm font-bold hover:bg-[var(--border)]">
-          <ChevronLeft size={17} /> ব্যাক
+          className="mb-1.5 inline-flex h-8 items-center gap-0.5 rounded-full pl-1 pr-2.5 text-[13px] font-medium text-[var(--dim)] hover:bg-[var(--hover)] hover:text-[var(--text)]">
+          <ChevronLeft size={16} /> ব্যাক
         </button>
       )}
 
@@ -15218,15 +15658,15 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
                   </p>
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     <button type="button" onClick={() => goView?.("profile")}
-                      className="rounded-full bg-[var(--surface2)] px-4 py-1.5 text-sm font-semibold hover:bg-[var(--border)]">
+                      className="rounded-full bg-[var(--surface2)] px-4 py-1.5 text-sm font-semibold hover:bg-[var(--active)]">
                       প্রোফাইল দেখুন
                     </button>
                     <button type="button" onClick={() => goView?.("myDashboard")}
-                      className="rounded-full bg-[var(--surface2)] px-4 py-1.5 text-sm font-semibold hover:bg-[var(--border)]">
+                      className="rounded-full bg-[var(--surface2)] px-4 py-1.5 text-sm font-semibold hover:bg-[var(--active)]">
                       আমার ড্যাশবোর্ড
                     </button>
                     <button type="button" onClick={() => goPage("study")}
-                      className="rounded-full bg-[var(--surface2)] px-4 py-1.5 text-sm font-semibold hover:bg-[var(--border)]">
+                      className="rounded-full bg-[var(--surface2)] px-4 py-1.5 text-sm font-semibold hover:bg-[var(--active)]">
                       রুটিন ও প্রগ্রেস
                     </button>
                   </div>
@@ -16004,7 +16444,7 @@ function AdminStudio({ token }: { token: string }) {
                   .slice(0, 30)
                   .map((q) => (
                     <li key={q.id}>
-                      <label className="flex cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2 hover:bg-[var(--surface2)]">
+                      <label className="flex cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2 hover:bg-[var(--hover)]">
                         <input type="radio" name="attach-question" checked={attachQuestionId === q.id}
                           onChange={() => setAttachQuestionId(q.id)} className="mt-1 accent-[var(--accent)]" />
                         <span className="min-w-0">
@@ -16022,7 +16462,7 @@ function AdminStudio({ token }: { token: string }) {
                   যুক্ত করুন
                 </button>
                 <button type="button" onClick={() => setAttachVideoId(0)}
-                  className="rounded-full px-5 py-2.5 font-medium hover:bg-[var(--surface2)]">বাতিল</button>
+                  className="rounded-full px-5 py-2.5 font-medium hover:bg-[var(--hover)]">বাতিল</button>
               </div>
             </Card>
           )}
@@ -16208,7 +16648,7 @@ function AdminStudio({ token }: { token: string }) {
                 </button>
                 {vf.id > 0 && (
                   <button type="button" onClick={() => setVf(emptyVideoForm)}
-                    className="rounded-full px-5 py-2.5 font-medium hover:bg-[var(--surface2)]">বাতিল</button>
+                    className="rounded-full px-5 py-2.5 font-medium hover:bg-[var(--hover)]">বাতিল</button>
                 )}
               </div>
             </form>
@@ -16433,7 +16873,7 @@ function AdminStudio({ token }: { token: string }) {
                 </button>
                 {cf.id > 0 && (
                   <button type="button" onClick={() => setCf(emptyChannelForm)}
-                    className="rounded-full px-5 py-2.5 font-medium hover:bg-[var(--surface2)]">বাতিল</button>
+                    className="rounded-full px-5 py-2.5 font-medium hover:bg-[var(--hover)]">বাতিল</button>
                 )}
               </div>
             </form>
@@ -16442,7 +16882,7 @@ function AdminStudio({ token }: { token: string }) {
             <h4 className="font-bold">সব চ্যানেল ({bn(d.channels.length)})</h4>
             <ul className="mt-3 space-y-2">
               {d.channels.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-[var(--surface2)]">
+                <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-[var(--hover)]">
                   <VcAvatar channel={c} size={40} />
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold">{c.name}{c.isSample ? " · নমুনা" : ""}{!c.active ? " · লুকানো" : ""}</span>
@@ -16518,7 +16958,7 @@ function AdminStudio({ token }: { token: string }) {
                       const idx = pf.videoIds.indexOf(v.id);
                       return (
                         <li key={v.id}>
-                          <label className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-[var(--surface2)]">
+                          <label className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-[var(--hover)]">
                             <input type="checkbox" checked={idx >= 0}
                               onChange={(e) => setPf({
                                 ...pf,
@@ -16550,7 +16990,7 @@ function AdminStudio({ token }: { token: string }) {
                 {pf.id > 0 && (
                   <button type="button"
                     onClick={() => setPf({ id: 0, title: "", description: "", channelId: 0, visibility: "public", videoIds: [] })}
-                    className="rounded-full px-5 py-2.5 font-medium hover:bg-[var(--surface2)]">বাতিল</button>
+                    className="rounded-full px-5 py-2.5 font-medium hover:bg-[var(--hover)]">বাতিল</button>
                 )}
               </div>
             </form>
@@ -16559,7 +16999,7 @@ function AdminStudio({ token }: { token: string }) {
             <h4 className="font-bold">অফিসিয়াল প্লেলিস্ট ({bn(officialPlaylists.length)})</h4>
             <ul className="mt-3 space-y-2">
               {officialPlaylists.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-[var(--surface2)]">
+                <li key={p.id} className="flex flex-wrap items-center gap-3 rounded-xl px-2 py-2 hover:bg-[var(--hover)]">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface2)]">
                     <ListVideo size={19} />
                   </span>

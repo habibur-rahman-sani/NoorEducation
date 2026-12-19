@@ -5,23 +5,16 @@
 import { defineAction, z, type Ctx } from "./sdk";
 import { asc, desc, eq, and } from "./drizzle";
 import * as schema from "./schema";
+import { resolveSessionUser } from "./store";
 
 type UserRow = typeof schema.users.$inferSelect;
 type QuestionRow = typeof schema.questions.$inferSelect;
 type ProfileRow = typeof schema.userProfiles.$inferSelect;
 
+// Shared session behaviour: 90-day sliding expiry; only a truly
+// missing/expired token is "মেয়াদ শেষ" (see store.resolveSessionUser).
 async function requireUser(ctx: Ctx, token: string): Promise<UserRow> {
-  const db = ctx.db<typeof schema>();
-  const rows = await db.select().from(schema.sessions).where(eq(schema.sessions.token, token)).limit(1);
-  const session = rows[0];
-  if (!session) throw new Error("লগইন মেয়াদ শেষ। আবার লগইন করুন।");
-  const users = await db.select().from(schema.users).where(eq(schema.users.id, session.userId)).limit(1);
-  const user = users[0];
-  if (!user) throw new Error("অ্যাকাউন্ট পাওয়া যায়নি।");
-  if (user.role === "student" && user.active === 0) {
-    throw new Error("আপনার অ্যাকাউন্টটি অ্যাডমিন বন্ধ করে রেখেছেন। অ্যাডমিনের সঙ্গে যোগাযোগ করুন।");
-  }
-  return user;
+  return resolveSessionUser(ctx.db<typeof schema>(), schema.sessions, schema.users, token);
 }
 async function requireAdmin(ctx: Ctx, token: string): Promise<UserRow> {
   const user = await requireUser(ctx, token);
@@ -67,9 +60,11 @@ async function blobUrl(ctx: Ctx, key: string): Promise<string> {
   if (!key) return "";
   try { return await ctx.blobs.getUrl(key); } catch { return ""; }
 }
-async function notify(ctx: Ctx, userId: number, kind: string, title: string, body = ""): Promise<void> {
+// link is a client navigation hint: "video:<id>", "discussion:<postId>",
+// "friend:<userId>", "battle:<id>", "profile:<userId>" ("" = no target).
+async function notify(ctx: Ctx, userId: number, kind: string, title: string, body = "", link = ""): Promise<void> {
   if (!userId) return;
-  await ctx.db<typeof schema>().insert(schema.notifications).values({ userId, kind, title, body });
+  await ctx.db<typeof schema>().insert(schema.notifications).values({ userId, kind, title, body, link });
 }
 
 // ---- commerce / AI settings (admin-editable, stored in app_settings) ----
@@ -1651,7 +1646,7 @@ export const extraActions = {
           .where(eq(schema.discussionPosts.id, args.postId)).limit(1);
         const post = posts[0];
         if (post && post.userId !== user.id) {
-          await notify(ctx, post.userId, "discussion", `${user.name} আপনার পোস্টে রিঅ্যাক্ট করেছেন`, post.body.slice(0, 80));
+          await notify(ctx, post.userId, "discussion", `${user.name} আপনার পোস্টে রিঅ্যাক্ট করেছেন`, post.body.slice(0, 80), `discussion:${post.id}`);
         }
       }
       ctx.invalidateQueries();
@@ -1697,7 +1692,7 @@ export const extraActions = {
         body: args.body || "শেয়ার করেছেন", shareOfId: original.id,
       }).returning();
       if (original.userId !== user.id) {
-        await notify(ctx, original.userId, "discussion", `${user.name} আপনার পোস্ট শেয়ার করেছেন`, original.body.slice(0, 80));
+        await notify(ctx, original.userId, "discussion", `${user.name} আপনার পোস্ট শেয়ার করেছেন`, original.body.slice(0, 80), `discussion:${original.id}`);
       }
       ctx.invalidateQueries();
       return { ok: true, postId: inserted[0]?.id ?? 0 };
@@ -1775,7 +1770,19 @@ export const extraActions = {
       });
       if (post.userId !== user.id) {
         await notify(ctx, post.userId, "discussion",
-          `${user.name} আপনার পোস্টে মন্তব্য করেছেন`, args.body.slice(0, 100));
+          `${user.name} আপনার পোস্টে মন্তব্য করেছেন`, args.body.slice(0, 100),
+          `discussion:${post.id}`);
+      }
+      // Reply: also notify the parent comment's author (if not already the
+      // post author / self), so threaded replies are not missed.
+      if (args.parentId) {
+        const parent = (await db.select().from(schema.discussionComments)
+          .where(eq(schema.discussionComments.id, args.parentId)).limit(1))[0];
+        if (parent && parent.userId !== user.id && parent.userId !== post.userId) {
+          await notify(ctx, parent.userId, "discussion",
+            `${user.name} আপনার মন্তব্যের উত্তর দিয়েছেন`, args.body.slice(0, 100),
+            `discussion:${post.id}`);
+        }
       }
       ctx.invalidateQueries();
       return { ok: true };
@@ -1911,11 +1918,12 @@ export const extraActions = {
   }),
 
   notificationsList: defineAction({
-    description: "Lists the student's notifications (discussion, payment, premium, credits) with seen state.",
+    description: "Lists the student's notifications (video, discussion, friend, battle, payment, premium, credits) with seen state and a link target hint (e.g. video:<id>, discussion:<postId>, friend:<userId>, battle:<id>).",
     request: z.object({ token: z.string().max(200) }),
     response: z.object({
       notifications: z.array(z.object({
         id: z.number(), kind: z.string(), title: z.string(), body: z.string(),
+        link: z.string(), target: z.string(),
         seen: z.boolean(), createdAt: z.string(),
       })),
       unseen: z.number(),
@@ -1925,12 +1933,36 @@ export const extraActions = {
       const rows = (await ctx.db<typeof schema>().select().from(schema.notifications)
         .where(eq(schema.notifications.userId, user.id)).orderBy(desc(schema.notifications.id))).slice(0, 60);
       return {
-        notifications: rows.map((n) => ({
-          id: n.id, kind: n.kind, title: n.title, body: n.body,
-          seen: n.seen === 1, createdAt: n.createdAt.toISOString(),
-        })),
+        notifications: rows.map((n) => {
+          // Legacy rows have no link column value; recover a hint from body.
+          const link = typeof n.link === "string" && n.link ? n.link
+            : (String(n.body ?? "").match(/\b(?:video|discussion|friend|battle|profile):\d+/)?.[0] ?? "");
+          const at = n.createdAt instanceof Date ? n.createdAt
+            : new Date(typeof n.createdAt === "number" ? n.createdAt : Date.parse(String(n.createdAt)) || Date.now());
+          return {
+            id: n.id, kind: n.kind ?? "info", title: n.title ?? "", body: n.body ?? "",
+            link, target: link,
+            seen: n.seen === 1, createdAt: at.toISOString(),
+          };
+        }),
         unseen: rows.filter((n) => n.seen === 0).length,
       };
+    },
+  }),
+
+  notificationSeenOne: defineAction({
+    description: "Marks ONE of the student's own notifications as seen (by id). Other users' notifications are never touched.",
+    request: z.object({ token: z.string().max(200), id: z.number().int().positive() }),
+    response: z.object({ ok: z.boolean(), unseen: z.number() }),
+    async handler(ctx, args) {
+      const user = await requireUser(ctx, args.token);
+      const db = ctx.db<typeof schema>();
+      await db.update(schema.notifications).set({ seen: 1 })
+        .where(and(eq(schema.notifications.id, args.id), eq(schema.notifications.userId, user.id)));
+      const unseen = (await db.select().from(schema.notifications)
+        .where(and(eq(schema.notifications.userId, user.id), eq(schema.notifications.seen, 0)))).length;
+      ctx.invalidateQueries();
+      return { ok: true, unseen };
     },
   }),
 

@@ -8,6 +8,7 @@ import { CUMILLA_CHEM_2025 } from "./cumillaChem2025";
 import { JASHORE_CHEM_2025 } from "./jashoreChem2025";
 import { extraActions } from "./extra";
 import { bookActions } from "./books";
+import { resolveSessionUser, insertSession } from "./store";
 
 const TRACKS = ["Class 6-8", "SSC", "HSC", "Admission", "English Medium", "BCS & Jobs"] as const;
 
@@ -25,6 +26,9 @@ const questionSchema = z.object({
   difficulty: z.string(), track: z.string(), isSample: z.boolean(),
   stimulus: z.string(), qtype: z.string(),
   parts: z.array(z.object({ label: z.string(), text: z.string(), answer: z.string() })),
+  // Book reference: which library book / page this question comes from
+  // (0 / "" = none). Lets the client deep-link into the book reader.
+  bookId: z.number(), bookPage: z.number(), bookQuote: z.string(),
 });
 type QuestionOut = z.infer<typeof questionSchema>;
 type UserRow = typeof schema.users.$inferSelect;
@@ -54,6 +58,9 @@ function toQuestion(q: QuestionRow): QuestionOut {
     topic: q.topic, subtopic: q.subtopic, tags: parseArr(q.tags), paper: q.paper,
     year: q.year, difficulty: q.difficulty, track: q.track, isSample: q.isSample === 1,
     stimulus: q.stimulus, qtype: q.qtype, parts: parseParts(q.parts),
+    bookId: typeof q.bookId === "number" ? q.bookId : 0,
+    bookPage: typeof q.bookPage === "number" ? q.bookPage : 0,
+    bookQuote: typeof q.bookQuote === "string" ? q.bookQuote : "",
   };
 }
 async function hashPassword(identifier: string, password: string): Promise<string> {
@@ -680,18 +687,12 @@ async function ensureBigExam(ctx: Ctx) {
   });
 }
 
+// Shared session behaviour: 90-day sliding expiry; only a truly
+// missing/expired token is "মেয়াদ শেষ", transient DB errors retry and
+// surface as a temporary server problem (see store.resolveSessionUser).
+// Seed routines never delete sessions.
 async function requireUser(ctx: Ctx, token: string): Promise<UserRow> {
-  const db = ctx.db<typeof schema>();
-  const rows = await db.select().from(schema.sessions).where(eq(schema.sessions.token, token)).limit(1);
-  const session = rows[0];
-  if (!session) throw new Error("লগইন মেয়াদ শেষ। আবার লগইন করুন।");
-  const users = await db.select().from(schema.users).where(eq(schema.users.id, session.userId)).limit(1);
-  const user = users[0];
-  if (!user) throw new Error("অ্যাকাউন্ট পাওয়া যায়নি।");
-  if (user.role === "student" && user.active === 0) {
-    throw new Error("আপনার অ্যাকাউন্টটি অ্যাডমিন বন্ধ করে রেখেছেন। অ্যাডমিনের সঙ্গে যোগাযোগ করুন।");
-  }
-  return user;
+  return resolveSessionUser(ctx.db<typeof schema>(), schema.sessions, schema.users, token);
 }
 async function requireAdmin(ctx: Ctx, token: string): Promise<UserRow> {
   const user = await requireUser(ctx, token);
@@ -700,8 +701,41 @@ async function requireAdmin(ctx: Ctx, token: string): Promise<UserRow> {
 }
 async function newSession(ctx: Ctx, userId: number): Promise<string> {
   const token = crypto.randomUUID();
-  await ctx.db<typeof schema>().insert(schema.sessions).values({ token, userId });
+  // insertSession stamps createdAt/expiresAt (90d) and reads the row back,
+  // so a returned token is guaranteed to resolve on the next refresh.
+  await insertSession(ctx.db<typeof schema>(), schema.sessions, token, userId);
   return token;
+}
+
+// Notifications (link = client navigation hint, e.g. "video:<id>",
+// "discussion:<postId>", "friend:<userId>", "battle:<id>").
+async function notifyUser(
+  ctx: Ctx, userId: number, kind: string, title: string, body = "", link = "",
+): Promise<void> {
+  if (!userId) return;
+  try {
+    await ctx.db<typeof schema>().insert(schema.notifications)
+      .values({ userId, kind, title, body, link });
+  } catch { /* a failed notification must never fail the main action */ }
+}
+// New public video -> channel subscribers who did not mute the bell.
+// One row per subscriber, bulk-inserted in chunks (no per-user round-trips).
+async function notifyChannelSubscribers(
+  ctx: Ctx, channelId: number, title: string, body: string, link: string,
+): Promise<void> {
+  try {
+    const db = ctx.db<typeof schema>();
+    const subs = await db.select().from(schema.channelSubscriptions)
+      .where(eq(schema.channelSubscriptions.channelId, channelId));
+    const targets = [...new Set(
+      subs.filter((x: any) => x.bell !== "none").map((x: any) => x.userId as number),
+    )];
+    for (let i = 0; i < targets.length; i += 500) {
+      await db.insert(schema.notifications).values(
+        targets.slice(i, i + 500).map((userId) => ({ userId, kind: "video", title, body, link })),
+      );
+    }
+  } catch { /* best-effort */ }
 }
 
 const questionInput = z.object({
@@ -728,6 +762,9 @@ const questionInput = z.object({
   parts: z.array(z.object({
     label: z.string().max(10), text: z.string().trim().min(1).max(2000), answer: z.string().max(4000).default(""),
   })).max(8).default([]),
+  bookId: z.number().int().min(0).max(100000000).default(0),
+  bookPage: z.number().int().min(0).max(100000).default(0),
+  bookQuote: z.string().max(2000).default(""),
 });
 
 
@@ -2252,7 +2289,7 @@ const IMPORT_COLUMNS = [
   "id", "track", "subject", "chapter", "topic", "subtopic", "type", "question",
   "option_a", "option_b", "option_c", "option_d", "correct_option", "explanation",
   "source", "year", "difficulty", "exercise_type", "author", "video_url", "tags",
-  "paper", "stimulus",
+  "paper", "stimulus", "book_id", "book_page", "book_quote",
 ] as const;
 
 export interface QuestionImportDefaults {
@@ -2327,6 +2364,9 @@ function parseQuestionImport(
         }
         if (Array.isArray(o.sources)) rec.source = o.sources.map(String).join(";");
         if (Array.isArray(o.tags)) rec.tags = o.tags.map(String).join(";");
+        if (!rec.book_id && o.bookId != null) rec.book_id = String(o.bookId);
+        if (!rec.book_page && o.bookPage != null) rec.book_page = String(o.bookPage);
+        if (!rec.book_quote && o.bookQuote != null) rec.book_quote = String(o.bookQuote);
         return { line: i + 1, rec };
       });
     } catch {
@@ -2400,6 +2440,9 @@ function parseQuestionImport(
         paper: (rec.paper ?? "").trim(),
         year: Number.isFinite(yearNum) && yearNum >= 1990 && yearNum <= 2100 ? Math.trunc(yearNum) : null,
         difficulty, track, stimulus: (rec.stimulus ?? "").trim(), qtype, parts: "[]", isSample: 0,
+        bookId: Math.max(0, Math.trunc(Number(rec.book_id) || 0)),
+        bookPage: Math.max(0, Math.trunc(Number(rec.book_page) || 0)),
+        bookQuote: (rec.book_quote ?? "").trim().slice(0, 2000),
       },
     });
   }
@@ -2821,22 +2864,30 @@ export const Actions = {
       site: siteOutSchema,
     }),
     async handler(ctx, args) {
-      await ensureSeed(ctx);
       const db = ctx.db<typeof schema>();
-      const [qCount, studentCount, sampleCount, attemptCount, site, user] = await Promise.all([
-        db.count(schema.questions),
-        db.count(schema.users, eq(schema.users.role, "student")),
-        db.count(schema.users, and(eq(schema.users.role, "student"), eq(schema.users.isSample, 1))),
-        db.count(schema.attempts),
-        siteOut(ctx),
-        args.token
-          ? requireUser(ctx, args.token).then(toUser).catch(() => null)
-          : Promise.resolve(null),
+      // Resolve the signed-in user FIRST and independently: a slow/failing
+      // seed, count or site lookup must never null out a valid session
+      // (the client treated user:null on refresh as "logged out" and
+      // dropped the token). Only a truly missing/expired token -> null.
+      const userP = args.token
+        ? requireUser(ctx, args.token).then(toUser).catch((e: any) => {
+            if (/মেয়াদ শেষ|সাইন ইন|অ্যাকাউন্ট পাওয়া যায়নি|বন্ধ করে রেখেছেন/.test(String(e?.message ?? ""))) return null;
+            throw e; // transient: let the client keep its token and retry
+          })
+        : Promise.resolve(null);
+      const seedP = ensureSeed(ctx).catch(() => { /* seed retries next load */ });
+      const [user, qCount, studentCount, sampleCount, attemptCount, site] = await Promise.all([
+        userP,
+        seedP.then(() => db.count(schema.questions)).catch(() => 0),
+        db.count(schema.users, eq(schema.users.role, "student")).catch(() => 0),
+        db.count(schema.users, and(eq(schema.users.role, "student"), eq(schema.users.isSample, 1))).catch(() => 0),
+        db.count(schema.attempts).catch(() => 0),
+        siteOut(ctx).catch(() => ({ ...DEFAULT_SITE, logoUrl: "" })),
       ]);
       return {
         user,
         hasAdmin: true,
-        counts: { questions: qCount, students: studentCount - sampleCount, attempts: attemptCount },
+        counts: { questions: qCount, students: Math.max(0, studentCount - sampleCount), attempts: attemptCount },
         site,
       };
     },
@@ -3543,6 +3594,7 @@ export const Actions = {
         subtopic: q.subtopic.trim(), tags: JSON.stringify(q.tags), paper: q.paper, year: q.year,
         difficulty: q.difficulty, track: q.track, isSample: 0,
         stimulus: q.stimulus, qtype: q.qtype, parts: JSON.stringify(q.parts),
+        bookId: q.bookId ?? 0, bookPage: q.bookPage ?? 0, bookQuote: (q.bookQuote ?? "").trim(),
       };
       let row: QuestionRow | undefined;
       if (q.id) {
@@ -3586,6 +3638,9 @@ export const Actions = {
         explanation?: unknown; video?: unknown; sources?: unknown; exerciseType?: unknown;
         author?: unknown; subject?: unknown; chapter?: unknown; year?: unknown;
         difficulty?: unknown; track?: unknown;
+        topic?: unknown; subtopic?: unknown;
+        bookId?: unknown; bookPage?: unknown; bookQuote?: unknown;
+        book_id?: unknown; book_page?: unknown; book_quote?: unknown;
       }, label: string) => {
         const text = String(r.text ?? "").trim();
         const options = Array.isArray(r.options) ? r.options.map((o) => String(o).trim()) : [];
@@ -3606,13 +3661,19 @@ export const Actions = {
         const difficulty = ["easy", "medium", "hard"].includes(String(r.difficulty)) ? String(r.difficulty) : "medium";
         const track = (TRACKS as readonly string[]).includes(String(r.track)) ? String(r.track) : "HSC";
         const yearNum = Number(r.year);
+        const bookIdNum = Number(r.bookId ?? r.book_id);
+        const bookPageNum = Number(r.bookPage ?? r.book_page);
         rows.push({
           text, options: JSON.stringify(options), correctIndex,
           explanation: String(r.explanation ?? ""), videoId: extractVideoId(String(r.video ?? "")),
           sources: JSON.stringify(sources), exerciseType, author: String(r.author ?? "").trim(),
           subject, chapter: String(r.chapter ?? "").trim(),
+          topic: String(r.topic ?? "").trim(), subtopic: String(r.subtopic ?? "").trim(),
           year: Number.isFinite(yearNum) && yearNum >= 1990 && yearNum <= 2100 ? Math.trunc(yearNum) : null,
           difficulty, track, isSample: 0,
+          bookId: Number.isFinite(bookIdNum) && bookIdNum > 0 ? Math.trunc(bookIdNum) : 0,
+          bookPage: Number.isFinite(bookPageNum) && bookPageNum > 0 ? Math.trunc(bookPageNum) : 0,
+          bookQuote: String(r.bookQuote ?? r.book_quote ?? "").trim().slice(0, 2000),
         });
       };
       const trimmed = args.text.trim();
@@ -3815,6 +3876,7 @@ export const Actions = {
         qtype: z.string(),
         parts: z.array(z.object({ label: z.string(), text: z.string(), answer: z.string() })),
         correctText: z.string(), explanation: z.string(),
+        bookId: z.number(), bookPage: z.number(), bookQuote: z.string(),
       })),
       answers: z.array(z.number().nullable()),
       flags: z.array(z.boolean()),
@@ -3924,6 +3986,9 @@ export const Actions = {
           stimulus: q.stimulus, subject: q.subject, chapter: q.chapter,
           qtype: q.qtype, parts: parseParts(q.parts),
           correctText: parseArr(q.options)[q.correctIndex] ?? "", explanation: q.explanation,
+          bookId: typeof q.bookId === "number" ? q.bookId : 0,
+          bookPage: typeof q.bookPage === "number" ? q.bookPage : 0,
+          bookQuote: typeof q.bookQuote === "string" ? q.bookQuote : "",
         })),
         answers, flags, poolSize, note,
       };
@@ -3941,6 +4006,7 @@ export const Actions = {
         qtype: z.string(),
         parts: z.array(z.object({ label: z.string(), text: z.string(), answer: z.string() })),
         correctText: z.string(), explanation: z.string(),
+        bookId: z.number(), bookPage: z.number(), bookQuote: z.string(),
       })),
       answers: z.array(z.number().nullable()),
       flags: z.array(z.boolean()),
@@ -3969,6 +4035,9 @@ export const Actions = {
             stimulus: q.stimulus, subject: q.subject, chapter: q.chapter,
             qtype: q.qtype, parts,
             correctText: opts[q.correctIndex] ?? "", explanation: q.explanation,
+            bookId: typeof q.bookId === "number" ? q.bookId : 0,
+            bookPage: typeof q.bookPage === "number" ? q.bookPage : 0,
+            bookQuote: typeof q.bookQuote === "string" ? q.bookQuote : "",
           };
         });
       return {
@@ -5683,9 +5752,13 @@ export const Actions = {
           relation = "friends";
           await logActivity(ctx, user.id, "friend", `${other.name}-এর সঙ্গে বন্ধু হয়েছেন`);
           await logActivity(ctx, other.id, "friend", `${user.name}-এর সঙ্গে বন্ধু হয়েছেন`);
+          await notifyUser(ctx, other.id, "friend",
+            `${user.name} আপনার বন্ধুত্বের অনুরোধ গ্রহণ করেছেন`, "", `profile:${user.id}`);
         } else if (!existing) {
           await db.insert(schema.friendships).values({ requesterId: user.id, addresseeId: args.userId, status: "pending" });
           relation = "sent";
+          await notifyUser(ctx, other.id, "friend",
+            `${user.name} আপনাকে বন্ধুত্বের অনুরোধ পাঠিয়েছেন`, "", `friend:${user.id}`);
         } else relation = "sent";
       } else if (args.action === "accept") {
         if (!existing || existing.addresseeId !== user.id || existing.status !== "pending") {
@@ -5696,6 +5769,8 @@ export const Actions = {
         relation = "friends";
         await logActivity(ctx, user.id, "friend", `${other.name}-এর সঙ্গে বন্ধু হয়েছেন`);
         await logActivity(ctx, other.id, "friend", `${user.name}-এর সঙ্গে বন্ধু হয়েছেন`);
+        await notifyUser(ctx, other.id, "friend",
+          `${user.name} আপনার বন্ধুত্বের অনুরোধ গ্রহণ করেছেন`, "", `profile:${user.id}`);
       } else {
         if (existing) await db.delete(schema.friendships).where(eq(schema.friendships.id, existing.id));
         relation = "none";
@@ -5867,6 +5942,12 @@ export const Actions = {
         status: "open", expiresAt,
       }).returning();
       if (!inserted) throw new Error("ব্যাটল তৈরি করা যায়নি।");
+      if (opponentId != null) {
+        await notifyUser(ctx, opponentId, "battle",
+          `${user.name} আপনাকে ব্যাটলে চ্যালেঞ্জ করেছেন`,
+          `${args.subject || "সাধারণ"} · ${drawn.length}টি প্রশ্ন · ২৪ ঘণ্টার মধ্যে খেলুন`,
+          `battle:${inserted.id}`);
+      }
       ctx.invalidateQueries();
       return { battleId: inserted.id, opponentName, questionCount: drawn.length };
     },
@@ -5888,6 +5969,7 @@ export const Actions = {
       questions: z.array(z.object({
         id: z.number(), text: z.string(), options: z.array(z.string()),
         subject: z.string(), chapter: z.string(), stimulus: z.string(),
+        bookId: z.number(), bookPage: z.number(), bookQuote: z.string(),
       })),
       review: z.array(z.object({
         question: questionSchema, myChosen: z.number().nullable(), opponentChosen: z.number().nullable(),
@@ -5931,6 +6013,9 @@ export const Actions = {
         questions: ids.map((qid) => qMap.get(qid)).filter((q): q is QuestionRow => Boolean(q)).map((q) => ({
           id: q.id, text: q.text, options: parseArr(q.options),
           subject: q.subject, chapter: q.chapter, stimulus: q.stimulus,
+          bookId: typeof q.bookId === "number" ? q.bookId : 0,
+          bookPage: typeof q.bookPage === "number" ? q.bookPage : 0,
+          bookQuote: typeof q.bookQuote === "string" ? q.bookQuote : "",
         })),
         review: decided
           ? ids.map((qid, i) => {
@@ -7356,6 +7441,10 @@ export const Actions = {
         const [row] = await db.insert(schema.channelVideos).values(values).returning();
         videoId = row?.id ?? 0;
       }
+      if (!v.id && v.visibility === "public" && videoId) {
+        await notifyChannelSubscribers(ctx, v.channelId,
+          `${channel.name}-এ নতুন ভিডিও`, title, `video:${videoId}`);
+      }
       for (const playlistId of v.playlistIds) {
         const existing = (await db.select().from(schema.playlistItems)
           .where(and(eq(schema.playlistItems.playlistId, playlistId), eq(schema.playlistItems.videoId, videoId)))
@@ -7457,6 +7546,10 @@ export const Actions = {
           });
         }
         imported += 1;
+      }
+      if (imported > 0 && args.visibility === "public") {
+        await notifyChannelSubscribers(ctx, args.channelId,
+          `${channel.name}-এ ${imported}টি নতুন ভিডিও যোগ হয়েছে`, "", `channel:${args.channelId}`);
       }
       ctx.invalidateQueries();
       return { imported, errors };
@@ -7571,6 +7664,10 @@ export const Actions = {
           channelUrl: args.input.startsWith("http") ? args.input : site.channelUrl,
           channelName: channelTitle || site.channelName,
         });
+      }
+      if (imported > 0 && args.visibility === "public") {
+        await notifyChannelSubscribers(ctx, args.channelId,
+          `${channel.name}-এ ${imported}টি নতুন ভিডিও যোগ হয়েছে`, "", `channel:${args.channelId}`);
       }
       ctx.invalidateQueries();
       return { imported, skipped, errors, resolvedChannelId, channelTitle, feedCount: feed.length };
@@ -7850,6 +7947,9 @@ export const Actions = {
         difficulty: q.difficulty, exercise_type: q.exerciseType, author: q.author,
         video_url: q.videoId ? `https://www.youtube.com/watch?v=${q.videoId}` : "",
         tags: parseArr(q.tags).join(";"), paper: q.paper, stimulus: q.stimulus,
+        book_id: typeof q.bookId === "number" ? q.bookId : 0,
+        book_page: typeof q.bookPage === "number" ? q.bookPage : 0,
+        book_quote: typeof q.bookQuote === "string" ? q.bookQuote : "",
       }));
       if (args.format === "json") {
         return { text: JSON.stringify(rows, null, 1), count: rows.length };

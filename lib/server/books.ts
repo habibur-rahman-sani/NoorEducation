@@ -4,6 +4,7 @@
 import { defineAction, z, type Ctx } from "./sdk";
 import { eq, and, desc } from "./drizzle";
 import * as schema from "./schema";
+import { resolveSessionUser } from "./store";
 
 export function extractDriveId(input: string): string {
   const s = (input ?? "").trim();
@@ -13,14 +14,10 @@ export function extractDriveId(input: string): string {
   return m?.[1] ?? "";
 }
 
+// Shared session behaviour (90-day sliding expiry, transient-error retry):
+// annotations must not fail with "মেয়াদ শেষ" on a DB blip or a legacy row.
 async function authUser(ctx: Ctx, token: string) {
-  if (!token) throw new Error("সাইন ইন করুন।");
-  const db = ctx.db<typeof schema>();
-  const sessions = await db.select().from(schema.sessions).where(eq(schema.sessions.token, token)).limit(1);
-  if (!sessions[0]) throw new Error("লগইন মেয়াদ শেষ। আবার লগইন করুন।");
-  const users = await db.select().from(schema.users).where(eq(schema.users.id, sessions[0].userId)).limit(1);
-  if (!users[0]) throw new Error("অ্যাকাউন্ট পাওয়া যায়নি।");
-  return users[0];
+  return resolveSessionUser(ctx.db<typeof schema>(), schema.sessions, schema.users, token);
 }
 async function authAdmin(ctx: Ctx, token: string) {
   const u = await authUser(ctx, token);
@@ -31,11 +28,14 @@ async function authAdmin(ctx: Ctx, token: string) {
 function toBook(b: any) {
   return {
     id: b.id, title: b.title ?? "", subject: b.subject ?? "", track: b.track ?? "HSC",
-    classLabel: b.classLabel ?? "", coverColor: b.coverColor ?? "#14532d",
+    classLabel: b.classLabel ?? "",
+    chapter: b.chapter ?? "", topic: b.topic ?? "", subtopic: b.subtopic ?? "",
+    coverColor: b.coverColor ?? "#14532d",
     coverEmoji: b.coverEmoji ?? "📗", coverUrl: b.coverUrl ?? "",
     driveUrl: b.driveUrl ?? "", driveId: b.driveId ?? "",
     description: b.description ?? "", pages: b.pages ?? 0,
-    createdAt: typeof b.createdAt === "number" ? b.createdAt : Date.now(),
+    createdAt: b.createdAt instanceof Date ? b.createdAt.getTime()
+      : typeof b.createdAt === "number" ? b.createdAt : Date.now(),
   };
 }
 
@@ -46,6 +46,9 @@ const bookInput = z.object({
   subject: z.string().trim().min(1).max(80),
   track: z.string().max(40).default("HSC"),
   classLabel: z.string().max(60).default(""),
+  chapter: z.string().max(120).default(""),
+  topic: z.string().max(120).default(""),
+  subtopic: z.string().max(120).default(""),
   coverColor: z.string().max(20).default("#14532d"),
   coverEmoji: z.string().max(8).default("📗"),
   coverUrl: z.string().max(1000).default(""),
@@ -91,7 +94,9 @@ export const bookActions = {
       const db = ctx.db<typeof schema>();
       const values = {
         title: args.title, subject: args.subject, track: args.track,
-        classLabel: args.classLabel, coverColor: args.coverColor,
+        classLabel: args.classLabel,
+        chapter: args.chapter ?? "", topic: args.topic ?? "", subtopic: args.subtopic ?? "",
+        coverColor: args.coverColor,
         coverEmoji: args.coverEmoji, coverUrl: args.coverUrl,
         driveUrl: args.driveUrl, driveId, description: args.description,
         pages: args.pages,
