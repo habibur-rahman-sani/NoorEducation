@@ -240,7 +240,39 @@ async function ensureSeed(ctx: Ctx) {
   await ensureBigSeed(ctx);
   await ensureDhakaChem2025(ctx);
   await ensureRajshahiChem2025(ctx);
+  await dedupeSeedDuplicates(ctx);
   seedDone = true;
+}
+
+
+// One-time cleanup of duplicates created by interrupted first seeds on the
+// public deployment (same question text / channel handle / video id twice).
+async function dedupeSeedDuplicates(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const flag = await db.select().from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "dedupe_v1")).limit(1);
+  if (flag.length) return;
+  const jobs: (() => Promise<unknown>)[] = [];
+  const seenQ = new Set<string>();
+  for (const q of await db.select().from(schema.questions).orderBy(asc(schema.questions.id))) {
+    const k = q.text.trim().toLowerCase();
+    if (seenQ.has(k)) jobs.push(() => db.delete(schema.questions).where(eq(schema.questions.id, q.id)));
+    else seenQ.add(k);
+  }
+  const seenCh = new Set<string>();
+  for (const c of await db.select().from(schema.videoChannels).orderBy(asc(schema.videoChannels.id))) {
+    const k = (c.handle || c.name).trim().toLowerCase();
+    if (seenCh.has(k)) jobs.push(() => db.delete(schema.videoChannels).where(eq(schema.videoChannels.id, c.id)));
+    else seenCh.add(k);
+  }
+  const seenV = new Set<string>();
+  for (const v of await db.select().from(schema.channelVideos).orderBy(asc(schema.channelVideos.id))) {
+    const k = `${v.youtubeId}:${v.title.trim().toLowerCase()}`;
+    if (seenV.has(k)) jobs.push(() => db.delete(schema.channelVideos).where(eq(schema.channelVideos.id, v.id)));
+    else seenV.add(k);
+  }
+  for (let i = 0; i < jobs.length; i += 50) await Promise.all(jobs.slice(i, i + 50).map((j) => j()));
+  await db.insert(schema.appSettings).values({ key: "dedupe_v1", value: JSON.stringify({ removed: jobs.length, at: new Date().toISOString() }) });
 }
 
 // Dhaka Board 2025 HSC Chemistry 1st Paper: 25 real board MCQs from the

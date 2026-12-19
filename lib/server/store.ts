@@ -49,7 +49,7 @@ function memRows(table: string): Row[] {
 async function allRows(table: string): Promise<Row[]> {
   const db = await getDb();
   if (!db) return memRows(table).map((r) => ({ ...r }));
-  const t0=Date.now(); const docs = await db.collection("ne_" + table).find({}).toArray(); console.log("allRows",table,docs.length,Date.now()-t0);
+  const docs = await db.collection("ne_" + table).find({}).toArray();
   return docs.map(({ _id, ...rest }: any) => rest as Row);
 }
 
@@ -244,26 +244,3 @@ export const blobs = {
   },
 };
 
-export async function debugCounts() {
-  const db = await getDb();
-  if (!db) return { memory: Object.fromEntries([...mem.entries()].map(([k, v]) => [k, v.length])) };
-  const cols = await db.listCollections().toArray();
-  const out: Record<string, number> = {};
-  for (const c of cols) out[c.name] = await db.collection(c.name).estimatedDocumentCount();
-  return out;
-}
-
-export async function debugSteps() {
-  const out: Record<string, any> = {};
-  const db = await getDb(); out.connected = !!db;
-  if (!db) return out;
-  let t = Date.now();
-  out.qCount = await db.collection("ne_questions").countDocuments(); out.qCountMs = Date.now() - t;
-  t = Date.now();
-  const docs = await db.collection("ne_questions").find({}).limit(5).toArray(); out.find5 = docs.length; out.find5Ms = Date.now() - t;
-  t = Date.now();
-  const all = await db.collection("ne_questions").find({}).toArray(); out.findAll = all.length; out.findAllMs = Date.now() - t;
-  t = Date.now();
-  const flags = await db.collection("ne_appSettings").find({}).toArray(); out.flags = flags.map((f: any) => f.key); out.flagsMs = Date.now() - t;
-  return out;
-}
