@@ -7,6 +7,7 @@ import { RAJSHAHI_CHEM_2025 } from "./rajshahiChem2025";
 import { CUMILLA_CHEM_2025 } from "./cumillaChem2025";
 import { JASHORE_CHEM_2025 } from "./jashoreChem2025";
 import { extraActions } from "./extra";
+import { bookActions } from "./books";
 
 const TRACKS = ["Class 6-8", "SSC", "HSC", "Admission", "English Medium", "BCS & Jobs"] as const;
 
@@ -8565,4 +8566,5 @@ export const Actions = {
   }),
 
   ...extraActions,
+  ...bookActions,
 } satisfies ActionsModule;

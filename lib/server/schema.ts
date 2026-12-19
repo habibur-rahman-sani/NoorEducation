@@ -70,3 +70,6 @@ export const discussionReactions: any = makeTable("discussionReactions");
 export const discussionSaves: any = makeTable("discussionSaves");
 export const discussionReports: any = makeTable("discussionReports");
 export const notifications: any = makeTable("notifications");
+export const books: any = makeTable("books");
+export const bookAnnotations: any = makeTable("bookAnnotations");
+export const bookProgress: any = makeTable("bookProgress");

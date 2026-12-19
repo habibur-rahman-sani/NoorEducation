@@ -33,7 +33,7 @@ const CACHE_TABLES = new Set([
   "admissionNotices", "videoChannels", "channelVideos",
   "videoPlaylists", "playlistItems", "batches", "discussionGroups",
   "blogPosts", "faqs", "sitePages", "channelSubscriptions", "videoReactions",
-  "classVideoComments",
+  "classVideoComments", "books",
 ]);
 const tableCache = new Map<string, { at: number; rows: Row[] }>();
 const CACHE_TTL_MS = 45_000;

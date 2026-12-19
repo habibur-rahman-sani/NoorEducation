@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, fileToBase64 } from "./shim";
 import {
-Activity, Archive, BarChart3, Bell, BellOff, BellRing, Bookmark, CalendarDays, Check, ChevronDown, ChevronLeft,
+Activity, Archive, BarChart3, BookOpen, Bell, BellOff, BellRing, Bookmark, CalendarDays, Check, ChevronDown, ChevronLeft,
 ChevronRight, ChevronUp, CircleUserRound, Clapperboard, Clock, Crown, Download, Eye, EyeOff, FileText, Flag, Flame,
 GraduationCap, Heart, History, Home, LayoutGrid, List, ListVideo, Lock, LogOut, Maximize, Medal, Menu, MessageCircle,
 MessagesSquare, MonitorPlay, Moon, MoreVertical, Newspaper, NotebookPen, Pause, Pencil, Pin, Play, PlaySquare, Plus, Printer, RefreshCw, Repeat, Search, Settings, Share2, Shield,
@@ -17,6 +17,7 @@ LandingPage, LegalPage, PremiumPage, ProfileAvatar, SettingsPage, SupportPage, u
 } from "./extra";
 import { DiscussionPage, HistoryFull, MockWizard, QuickFlow } from "./extra2";
 import defaultLogo from "./logo";
+import { BooksPage, BookReader, AdminBooks, type Book } from "./books";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) });
 
@@ -59,7 +60,7 @@ type View =
   | "ai" | "history" | "leaderboard" | "progress" | "premium"
   | "friends" | "activities" | "battles" | "revision" | "subjectProgress" | "studentProfile"
   | "mistakes" | "examMistakes" | "saved" | "profile" | "admin" | "soon" | "support"
-  | "discussion" | "settings" | "blog" | "legal";
+  | "discussion" | "settings" | "blog" | "legal" | "books" | "bookReader";
 
 type VideoPageKey = "home" | "subs" | "library" | "history" | "watchLater" | "liked" | "playlists" | "study";
 interface Filters { track: string; subject: string; chapter: string; topic: string; subtopic: string; source: string; exerciseType: string; author: string; year: number | null; difficulty: string; search: string }
@@ -184,7 +185,7 @@ const PAGE_TITLES: Partial<Record<View, string>> = {
   friends: "বন্ধু", activities: "কার্যকলাপ", battles: "1v1 ব্যাটল", revision: "স্মার্ট রিভিশন",
   subjectProgress: "বিষয় রিপোর্ট", studentProfile: "ছাত্র প্রোফাইল",
   examMistakes: "ভুলের খাতা", saved: "সেভ করা প্রশ্ন", profile: "প্রোফাইল", admin: "অ্যাডমিন প্যানেল",
-  support: "সাপোর্ট ও সাহায্য", discussion: "ডিসকাশন", settings: "সেটিংস", blog: "ব্লগ", legal: "তথ্য",
+  support: "সাপোর্ট ও সাহায্য", discussion: "ডিসকাশন", settings: "সেটিংস", blog: "ব্লগ", legal: "তথ্য", books: "বই", bookReader: "বই পড়া",
 };
 
 export function App() {
@@ -232,6 +233,7 @@ export function App() {
   const [legalKey, setLegalKey] = useState("about");
   const [battleOpenId, setBattleOpenId] = useState(0);
   const [battleOpponentId, setBattleOpponentId] = useState(0);
+  const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [xpToast, setXpToast] = useState<{ amount: number; label: string; key: number } | null>(null);
   const [rewardPopups, setRewardPopups] = useState<{ title: string; desc: string; icon: string }[]>([]);
   const [levelUpPopup, setLevelUpPopup] = useState(0);
@@ -704,6 +706,8 @@ export function App() {
       title: "পড়াশোনা",
       items: [
         viewNav("qbank", "প্রশ্নব্যাংক", Archive),
+        { label: "বই", icon: BookOpen, active: view === "books" || view === "bookReader",
+          action: () => go("books") },
         viewNav("exam", "পরীক্ষা", FileText),
         viewNav("admission", "অ্যাডমিশন", GraduationCap),
         viewNav("discussion", "ডিসকাশন", MessagesSquare),
@@ -853,6 +857,10 @@ export function App() {
             <AuthForm mode="login" onAuth={onAuth} onSwitch={() => setView("signup")} onAdmin={() => setView("login")} />
           ) : view === "signup" ? (
             <SignupForm initialTrack={signupTrack} onAuth={onAuth} onSwitch={() => setView("login")} />
+          ) : view === "books" ? (
+            <BooksPage token="" onOpenBook={(b) => { setSelectedBook(b); go("bookReader"); }} />
+          ) : view === "bookReader" && selectedBook ? (
+            <BookReader token="" book={selectedBook} onBack={goBack} onRequireLogin={() => setView("login")} />
           ) : view === "blog" ? (
             <BlogPage token="" searchQuery={pageSearch} />
           ) : view === "legal" ? (
@@ -904,8 +912,8 @@ export function App() {
         <nav aria-label="মোবাইল মেনু" className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--bg)]/97 pb-safe backdrop-blur md:hidden">
           <div className="grid grid-cols-5">
             {([
-              ["dashboard", "হোম", Home], ["login", "প্রশ্নব্যাংক", Archive],
-              ["signup", "অ্যাকাউন্ট", UserPlus], ["blog", "ব্লগ", Newspaper],
+              ["dashboard", "হোম", Home], ["books", "বই", BookOpen],
+              ["login", "প্রশ্নব্যাংক", Archive], ["signup", "অ্যাকাউন্ট", UserPlus],
             ] as [View, string, LucideIcon][]).map(([v, label, Icon]) => (
               <button key={label} type="button" onClick={() => (v === "dashboard" ? goHome() : setView(v))} aria-label={label}
                 aria-current={view === v ? "page" : undefined}
@@ -1081,6 +1089,10 @@ export function App() {
           ) : view === "myDashboard" ? (
             <Dashboard token={token} user={user} go={go} goPractice={goPractice} openResult={openExamResult} openLessonClass={openLessonClass}
               openStreak={() => setStreakOpen(true)} openProfile={openProfile} openVideoClass={openVideoClass} />
+          ) : view === "books" ? (
+            <BooksPage token={token} onOpenBook={(b) => { setSelectedBook(b); go("bookReader"); }} />
+          ) : view === "bookReader" && selectedBook ? (
+            <BookReader token={token} book={selectedBook} onBack={goBack} onRequireLogin={() => setView("login")} />
           ) : view === "qbank" ? (
             <QuestionBankHome token={token} goPractice={goPractice} openSubject={openSubject} openInstitution={openInstitution}
               onModelTest={(name) => { setExamName(name); go("exam"); }}
@@ -1247,7 +1259,7 @@ export function App() {
         <div className="grid grid-cols-5">
           {([
             ["dashboard", "হোম", Home], ["qbank", "প্রশ্নব্যাংক", Archive],
-            ["exam", "পরীক্ষা", FileText], ["discussion", "ডিসকাশন", MessagesSquare],
+            ["books", "বই", BookOpen], ["exam", "পরীক্ষা", FileText],
           ] as [View, string, LucideIcon][]).map(([v, label, Icon]) => (
             <button key={v} type="button" onClick={() => (v === "dashboard" ? goHome() : go(v))} aria-label={label} aria-current={isActive(v) ? "page" : undefined}
               className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive(v) ? "text-[var(--text)]" : "text-[var(--dim)]"}`}>
@@ -6655,7 +6667,7 @@ function AdminBranding({ token }: { token: string }) {
 
 function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: string }) {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"overview" | "branding" | "control" | "questions" | "add" | "bulk" | "qdb" | "tags" | "students" | "reports" | "exams" | "studio" | "lessons" | "explanation" | "admission" | "groups" | "game" | "content" | "sync" | "discussion">("overview");
+  const [tab, setTab] = useState<"overview" | "branding" | "control" | "questions" | "add" | "bulk" | "qdb" | "tags" | "students" | "reports" | "exams" | "studio" | "lessons" | "explanation" | "admission" | "groups" | "game" | "content" | "sync" | "discussion" | "books">("overview");
   const [form, setForm] = useState<QForm>(EMPTY_QFORM);
   const [bulkText, setBulkText] = useState("");
   const [bulkResult, setBulkResult] = useState<{ imported: number; errors: string[] } | null>(null);
@@ -6749,7 +6761,7 @@ function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: 
   const tabs = [
     ["overview", "সারসংক্ষেপ"], ["branding", "ব্র্যান্ডিং ও চ্যানেল 🎨"], ["control", "নিয়ন্ত্রণ কেন্দ্র"], ["questions", "সব প্রশ্ন"], ["add", form.id ? "প্রশ্ন এডিট" : "প্রশ্ন যোগ"],
     ["qdb", "PDF → JSON প্রশ্ন আপলোড"], ["bulk", "বাল্ক ইমপোর্ট (টেক্সট)"], ["studio", "Noor Studio 🎬"], ["exams", "পরীক্ষা ব্যবস্থাপনা"],
-    ["lessons", "লেসন ব্যবস্থাপনা"], ["explanation", "ব্যাখ্যা ভিডিও"],
+    ["lessons", "লেসন ব্যবস্থাপনা"], ["books", "বই ব্যবস্থাপনা 📚"], ["explanation", "ব্যাখ্যা ভিডিও"],
     ["admission", "অ্যাডমিশন ক্যালেন্ডার"], ["groups", "মডেল গ্রুপ"],
     ["game", "গেমিফিকেশন ও অ্যানালিটিক্স"],
     ["content", "কনটেন্ট (ব্লগ/FAQ/পেজ)"],
@@ -6792,6 +6804,7 @@ function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: 
           {tab === "branding" && <AdminBranding token={token} />}
           {tab === "control" && <AdminControl token={token} />}
           {tab === "studio" && <AdminStudio token={token} />}
+          {tab === "books" && <AdminBooks token={token} />}
           {tab === "exams" && <AdminExams token={token} questions={d.questions} />}
           {tab === "game" && <AdminGamification token={token} />}
           {tab === "content" && <div className="mt-4"><AdminContent token={token} /></div>}
@@ -13559,7 +13572,9 @@ function VcSubscribeButton({ token, channel, subscribed, bell, onRequireLogin }:
 // (pointer-events-none iframe + click layer + API handshake) left a black,
 // silent player in the sandboxed shell. Now the click lands on the facade,
 // then YouTube's own embed loads with its native controls, untouched.
-// A tiny "চলছে না?" pill in the corner (outside the controls) opens help.
+// The "চলছে না?" help lives in the watch page's SIDE column (never over
+// the player), so YouTube's own settings stay fully clickable and the
+// video keeps playing while help is open. State is lifted via props.
 function ytIdOf(value: string): string {
   const v = (value ?? "").trim();
   if (/^[A-Za-z0-9_-]{11}$/.test(v)) return v;
@@ -13567,27 +13582,38 @@ function ytIdOf(value: string): string {
   return m?.[1] ?? "";
 }
 
-function NoorPlayer({ youtubeId, title, poster = "", startSec = 0, mini = false, related = [], channelOf,
-  hasNext = false, onNext, onOpenRelated, onProgress, onExpand, onClose }: {
+function NoorPlayer({ youtubeId, title, poster = "", startSec = 0, mini = false,
+  onProgress, onExpand, onClose,
+  host: hostProp, reloadNonce: reloadProp, started: startedProp, onPlayerState }: {
   youtubeId: string; title: string; poster?: string; startSec?: number; mini?: boolean;
   related?: VcVideo[]; channelOf?: (id: number) => VcChannel | undefined;
   autoplayNext?: boolean; hasNext?: boolean; onNext?: () => void;
   onOpenRelated?: (video: VcVideo) => void;
   onProgress?: (positionSec: number, durationSec: number) => void;
   onExpand?: () => void; onClose?: () => void;
+  host?: "www" | "nocookie"; reloadNonce?: number; started?: boolean;
+  onPlayerState?: (s: { iframeLoaded: boolean; loadTimedOut: boolean; started: boolean }) => void;
 }) {
   const vid = ytIdOf(youtubeId);
-  const [started, setStarted] = useState(mini);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [reloadNonce, setReloadNonce] = useState(0);
-  const [host, setHost] = useState<"www" | "nocookie">("www");
+  const [startedInner, setStartedInner] = useState(mini);
+  const started = startedProp ?? startedInner;
+  const setStarted = (v: boolean) => { setStartedInner(v); };
+  const [reloadInner] = useState(0);
+  const reloadNonce = reloadProp ?? reloadInner;
+  const [hostInner] = useState<"www" | "nocookie">("www");
+  const host = hostProp ?? hostInner;
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [loadTimedOut, setLoadTimedOut] = useState(false);
+  const stateRef = useRef(onPlayerState);
+  stateRef.current = onPlayerState;
+  useEffect(() => {
+    stateRef.current?.({ iframeLoaded, loadTimedOut, started });
+  }, [iframeLoaded, loadTimedOut, started]);
   const startedAtRef = useRef(0);
   const progressRef = useRef(onProgress);
   progressRef.current = onProgress;
 
-  useEffect(() => { setStarted(mini); setHelpOpen(false); setHost("www"); }, [vid, mini]);
+  useEffect(() => { setStartedInner(mini); }, [vid, mini]);
   // Diagnostic: if the embed iframe never fires its load event, something
   // (network, embedding disabled, or the host app/browser blocking YouTube
   // embeds) is stopping it — say so honestly instead of spinning forever.
@@ -13656,87 +13682,6 @@ function NoorPlayer({ youtubeId, title, poster = "", startSec = 0, mini = false,
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
             onLoad={() => setIframeLoaded(true)} />
-          {!mini && loadTimedOut && !iframeLoaded && !helpOpen && (
-            <div className="absolute inset-x-2 bottom-2 z-10 flex flex-wrap items-center gap-2 rounded-xl bg-black/85 px-3.5 py-2.5 text-sm" role="status">
-              <span className="min-w-0 flex-1">
-                প্লেয়ার লোড হচ্ছে না — নেটওয়ার্ক, ভিডিওর embedding বন্ধ, অথবা অ্যাপ/ব্রাউজার YouTube embed আটকাচ্ছে।
-              </span>
-              <button type="button"
-                onClick={() => { setHost(host === "www" ? "nocookie" : "www"); setReloadNonce((n) => n + 1); }}
-                className="rounded-full bg-white px-4 py-1.5 font-bold text-black">
-                অন্য পদ্ধতিতে চালান
-              </button>
-              <a href={`https://www.youtube.com/watch?v=${vid}`} target="_blank" rel="noreferrer"
-                className="rounded-full bg-white/15 px-4 py-1.5 font-bold text-white">
-                YouTube-এ খুলুন
-              </a>
-            </div>
-          )}
-          {!mini && (
-            <button type="button" aria-label="ভিডিও চলছে না, সাহায্য দেখুন" aria-expanded={helpOpen}
-              onClick={() => setHelpOpen(!helpOpen)}
-              className="absolute right-2 top-2 z-10 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white/90 hover:bg-black/85">
-              চলছে না?
-            </button>
-          )}
-          {helpOpen && (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 overflow-y-auto bg-black/90 p-4 text-center"
-              role="dialog" aria-label="ভিডিও চলছে না — সাহায্য">
-              <img src={poster || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`} alt=""
-                className="absolute inset-0 h-full w-full object-cover opacity-25" aria-hidden />
-              <p className="relative max-w-md font-bold">ভিডিও না চললে এই কারণগুলো হতে পারে</p>
-              <ul className="relative max-w-md list-disc space-y-1 pl-5 text-left text-sm leading-relaxed text-white/85">
-                <li>ইন্টারনেট সংযোগ ধীর বা বন্ধ — সংযোগ ঠিক করে আবার চেষ্টা করুন।</li>
-                <li>ভিডিওটি YouTube-এ প্রাইভেট করা হয়েছে বা মুছে ফেলা হয়েছে।</li>
-                <li>ভিডিওর মালিক embed বন্ধ রেখেছেন — নিজের ভিডিও হলে YouTube Studio-তে Public করে “Allow embedding” চালু করুন।</li>
-                <li>প্লেয়ার লোড হলেও অটোপ্লে আটকালে প্লেয়ারের মাঝখানের ▶ বাটনে চাপ দিন।</li>
-                <li>কিছু অ্যাপের ভেতরের ব্রাউজার (iframe) YouTube embed আটকে দিতে পারে — তখন “YouTube-এ খুলুন” দিয়ে সরাসরি ব্রাউজারে চলবে।</li>
-              </ul>
-              <p className="relative rounded-xl bg-white/10 px-4 py-2.5 text-left text-sm text-white/85" role="status">
-                যাচাই: ভিডিও ID {vid} · পদ্ধতি {host === "www" ? "youtube.com" : "youtube-nocookie.com"} ·
-                প্লেয়ার লোড {iframeLoaded ? "হয়েছে ✓" : "এখনো হয়নি ✗"}
-              </p>
-              <div className="relative flex flex-wrap justify-center gap-2">
-                <button type="button"
-                  onClick={() => { setHelpOpen(false); setReloadNonce((n) => n + 1); }}
-                  className="rounded-full bg-white px-6 py-2.5 font-bold text-black">
-                  আবার চেষ্টা করুন
-                </button>
-                <button type="button"
-                  onClick={() => { setHelpOpen(false); setHost(host === "www" ? "nocookie" : "www"); setReloadNonce((n) => n + 1); }}
-                  className="rounded-full bg-white/15 px-6 py-2.5 font-bold text-white">
-                  অন্য পদ্ধতিতে চালান
-                </button>
-                <a href={`https://www.youtube.com/watch?v=${vid}`} target="_blank" rel="noreferrer"
-                  className="rounded-full bg-[#ff0033] px-6 py-2.5 font-bold text-white">
-                  YouTube-এ খুলুন
-                </a>
-                <button type="button" onClick={() => { setHelpOpen(false); setStarted(false); }}
-                  className="rounded-full bg-white/15 px-6 py-2.5 font-bold text-white">
-                  থাম্বনেইলে ফিরুন
-                </button>
-                {hasNext && onNext && (
-                  <button type="button" onClick={onNext}
-                    className="rounded-full bg-white/15 px-6 py-2.5 font-bold text-white">
-                    পরের ভিডিও
-                  </button>
-                )}
-              </div>
-              {related.length > 0 && (
-                <div className="relative grid w-full max-w-lg grid-cols-2 gap-3">
-                  {related.slice(0, 4).map((v) => (
-                    <button key={v.id} type="button" onClick={() => onOpenRelated?.(v)}
-                      aria-label={`এরপর দেখুন: ${v.title}`} className="group text-left">
-                      <span className="block overflow-hidden rounded-lg">
-                        <VcThumb video={v} channel={channelOf?.(v.channelId)} />
-                      </span>
-                      <span className="mt-1.5 line-clamp-2 text-sm font-semibold leading-snug">{v.title}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
         </>
       )}
       {mini && (
@@ -14122,6 +14067,13 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
   const channel = channelOf(video.channelId);
   const [descOpen, setDescOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
+  // "চলছে না?" help state — panel renders in the side column, never over
+  // the player, so YouTube settings stay clickable and playback continues.
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [playerHost, setPlayerHost] = useState<"www" | "nocookie">("www");
+  const [playerReload, setPlayerReload] = useState(0);
+  const [playerStarted, setPlayerStarted] = useState(false);
+  const [playerState, setPlayerState] = useState({ iframeLoaded: false, loadTimedOut: false, started: false });
   const [views, setViews] = useState(video.views);
   const historyEntry = catalog.my.history.find((h) => h.videoId === video.id);
   const startSec = historyEntry && historyEntry.durationSec > 0
@@ -14205,10 +14157,10 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
         ) : (
           <NoorPlayer key={video.id} youtubeId={video.youtubeId} title={video.title}
             poster={video.thumbnailUrl}
-            startSec={startSec} related={related} channelOf={channelOf}
-            autoplayNext={autoplay} hasNext={Boolean(nextVideo)}
-            onNext={() => nextVideo && onOpenVideo(nextVideo, playlist?.id ?? null)}
-            onOpenRelated={(v) => onOpenVideo(v, playlist?.id ?? null)}
+            startSec={startSec}
+            host={playerHost} reloadNonce={playerReload}
+            started={playerStarted || undefined}
+            onPlayerState={setPlayerState}
             onProgress={saveProgress} />
         )}
         <h2 className="mt-3 text-lg font-bold leading-snug sm:text-xl">{video.title}</h2>
@@ -14319,6 +14271,60 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
       </div>
 
       <aside className="min-w-0" aria-label="সম্পর্কিত ভিডিও">
+        <div className="mb-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
+          <button type="button" aria-expanded={helpOpen}
+            aria-label="ভিডিও চলছে না, সাহায্য দেখুন"
+            onClick={() => setHelpOpen(!helpOpen)}
+            className="flex w-full items-center gap-2 text-left font-bold">
+            <span aria-hidden>🛠️</span> ভিডিও চলছে না?
+            <span className="ml-auto text-sm text-[var(--dim)]">{helpOpen ? "বন্ধ করুন ▲" : "সাহায্য দেখুন ▼"}</span>
+          </button>
+          {playerState.started && playerState.loadTimedOut && !playerState.iframeLoaded && !helpOpen && (
+            <p role="status" className="mt-2 text-sm text-amber-300">
+              প্লেয়ার লোড হচ্ছে না — উপরের “সাহায্য দেখুন”-এ চাপ দিয়ে অন্য পদ্ধতিতে চালান।
+            </p>
+          )}
+          {helpOpen && (
+            <div className="mt-3" role="region" aria-label="ভিডিও চলছে না — সাহায্য">
+              <p className="text-sm text-[var(--dim)]">
+                সাহায্য এখানে পাশেই খুলল — ভিডিও বন্ধ হবে না, YouTube-এর নিজের সেটিংসও
+                প্লেয়ারের নিচে আগের মতোই কাজ করবে।
+              </p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-[var(--dim)]">
+                <li>ইন্টারনেট সংযোগ ধীর বা বন্ধ — সংযোগ ঠিক করে আবার চেষ্টা করুন।</li>
+                <li>ভিডিওটি YouTube-এ প্রাইভেট করা হয়েছে বা মুছে ফেলা হয়েছে।</li>
+                <li>ভিডিওর মালিক embed বন্ধ রেখেছেন — নিজের ভিডিও হলে YouTube Studio-তে Public করে “Allow embedding” চালু করুন।</li>
+                <li>প্লেয়ার লোড হলেও অটোপ্লে আটকালে প্লেয়ারের মাঝখানের ▶ বাটনে চাপ দিন।</li>
+              </ul>
+              <p className="mt-3 rounded-xl bg-[var(--surface2)] px-3.5 py-2.5 text-sm" role="status">
+                যাচাই: ভিডিও ID {ytIdOf(video.youtubeId)} · পদ্ধতি {playerHost === "www" ? "youtube.com" : "youtube-nocookie.com"} ·
+                প্লেয়ার লোড {playerState.iframeLoaded ? "হয়েছে ✓" : "এখনো হয়নি ✗"}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button"
+                  onClick={() => { setPlayerStarted(true); setPlayerReload((n) => n + 1); }}
+                  className="rounded-full bg-[var(--accent)] px-5 py-2.5 font-bold text-[var(--on-accent)]">
+                  আবার চেষ্টা করুন
+                </button>
+                <button type="button"
+                  onClick={() => { setPlayerStarted(true); setPlayerHost(playerHost === "www" ? "nocookie" : "www"); setPlayerReload((n) => n + 1); }}
+                  className="rounded-full bg-[var(--surface2)] px-5 py-2.5 font-bold">
+                  অন্য পদ্ধতিতে চালান
+                </button>
+                <a href={`https://www.youtube.com/watch?v=${ytIdOf(video.youtubeId)}`} target="_blank" rel="noreferrer"
+                  className="rounded-full bg-[#ff0033] px-5 py-2.5 font-bold text-white">
+                  YouTube-এ খুলুন
+                </a>
+                {nextVideo && (
+                  <button type="button" onClick={() => onOpenVideo(nextVideo, playlist?.id ?? null)}
+                    className="rounded-full bg-[var(--surface2)] px-5 py-2.5 font-bold">
+                    পরের ভিডিও
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
         {playlist && queue.length > 0 && (
           <div className="mb-4 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
             <div className="border-b border-[var(--border)] p-3.5">
