@@ -190,8 +190,7 @@ class UpdateQ {
     for (const [k, v] of Object.entries(this.patch)) patch[k] = v instanceof Date ? v.getTime() : v;
     if (db) {
       await db.collection("ne_" + this.table).updateMany(condToFilter(this.cond), { $set: patch });
-      const rows = await findRows(this.table, this.cond);
-      return rows.map((r) => decode(this.table, r));
+      return [];
     }
     const rows = (await allRows(this.table)).filter((r) => matches(r, this.cond));
     for (const r of rows) Object.assign(memRows(this.table).find((x) => x.id === r.id) ?? {}, patch);
