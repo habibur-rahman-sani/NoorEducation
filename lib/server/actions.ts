@@ -165,8 +165,15 @@ async function ensureSeed(ctx: Ctx) {
   // single indexed flag lookup instead of dozens of seed scans (this was
   // the main cause of the ~9s bootstrap).
   const master = await db.select().from(schema.appSettings)
-    .where(eq(schema.appSettings.key, "seed_bundle_v3")).limit(1);
+    .where(eq(schema.appSettings.key, "seed_bundle_v4")).limit(1);
   if (master.length) { seedDone = true; return; }
+  // Claim the seed bundle atomically so concurrent cold instances cannot
+  // insert the same board questions twice. Losers serve immediately; the
+  // winner finishes seeding within seconds.
+  const claimed = await db.insert(schema.appSettings)
+    .values({ key: "seed_bundle_v4_claim", value: new Date().toISOString() })
+    .onConflictDoNothing().returning();
+  if (!claimed.length) { seedDone = true; return; }
   // The old public demo student (known password) is disabled for good:
   // nobody should be able to sign in with a published credential.
   const demo = await db.select().from(schema.users).where(eq(schema.users.identifier, "01700000000")).limit(1);
@@ -280,8 +287,9 @@ async function ensureSeed(ctx: Ctx) {
   await ensureBatch2(ctx);
   await ensureSampleVideosPlayable(ctx);
   await ensureVideoSeed(ctx);
+  await dedupeQuestionsV2(ctx);
   await db.insert(schema.appSettings).values({
-    key: "seed_bundle_v3", value: JSON.stringify({ at: new Date().toISOString() }),
+    key: "seed_bundle_v4", value: JSON.stringify({ at: new Date().toISOString() }),
   });
   seedDone = true;
 }
@@ -452,6 +460,28 @@ async function dedupeSampleVideosV2(ctx: Ctx) {
   for (let i = 0; i < jobs.length; i += 50) await Promise.all(jobs.slice(i, i + 50).map((j) => j()));
   await db.insert(schema.appSettings).values({
     key: "dedupe_videos_v2",
+    value: JSON.stringify({ removed: jobs.length, at: new Date().toISOString() }),
+  });
+}
+
+// One-time cleanup (2026-12-19): concurrent seed instances inserted the
+// Cumilla/Jashore board sets more than once. Delete exact duplicates
+// (same text + stimulus + options), keeping the lowest id.
+async function dedupeQuestionsV2(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const flag = await db.select().from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "dedupe_questions_v2")).limit(1);
+  if (flag.length) return;
+  const seen = new Set<string>();
+  const jobs: (() => Promise<unknown>)[] = [];
+  for (const q of await db.select().from(schema.questions).orderBy(asc(schema.questions.id))) {
+    const k = `${q.text.trim().toLowerCase()}|${(q.stimulus || "").trim().toLowerCase()}|${q.options}`;
+    if (seen.has(k)) jobs.push(() => db.delete(schema.questions).where(eq(schema.questions.id, q.id)));
+    else seen.add(k);
+  }
+  for (let i = 0; i < jobs.length; i += 50) await Promise.all(jobs.slice(i, i + 50).map((j) => j()));
+  await db.insert(schema.appSettings).values({
+    key: "dedupe_questions_v2",
     value: JSON.stringify({ removed: jobs.length, at: new Date().toISOString() }),
   });
 }
@@ -3459,11 +3489,13 @@ export const Actions = {
     async handler(ctx, args) {
       await requireAdmin(ctx, args.token);
       const db = ctx.db<typeof schema>();
-      const qs = await db.select().from(schema.questions).orderBy(desc(schema.questions.id));
-      const us = await db.select().from(schema.users).orderBy(asc(schema.users.id));
-      const ats = await db.select().from(schema.attempts);
-      const tagRows = await db.select().from(schema.tags).orderBy(asc(schema.tags.kind), asc(schema.tags.value));
-      const reportRows = await db.select().from(schema.questionReports).orderBy(desc(schema.questionReports.id));
+      const [qs, us, ats, tagRows, reportRows] = await Promise.all([
+        db.select().from(schema.questions).orderBy(desc(schema.questions.id)),
+        db.select().from(schema.users).orderBy(asc(schema.users.id)),
+        db.select().from(schema.attempts),
+        db.select().from(schema.tags).orderBy(asc(schema.tags.kind), asc(schema.tags.value)),
+        db.select().from(schema.questionReports).orderBy(desc(schema.questionReports.id)),
+      ]);
       const qText = new Map(qs.map((q) => [q.id, q.text]));
       const uName = new Map(us.map((u) => [u.id, u.name]));
       return {

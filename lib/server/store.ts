@@ -195,6 +195,18 @@ class InsertQ {
   async exec(): Promise<Row[]> {
     const db = await getDb();
     let rows = this.vals.map((raw) => encode(this.table, raw));
+    if (this.conflictNothing && rows.length === 1 && db) {
+      // Atomic claim: only one concurrent instance can insert this key.
+      const row = rows[0]!;
+      const keyCol = ["key", "token", "identifier"].find((c) => row[c] !== null && row[c] !== undefined);
+      if (keyCol) {
+        if (row.id === null || row.id === undefined) row.id = await nextId(this.table);
+        invalidateCache(this.table);
+        const res: any = await db.collection("ne_" + this.table).updateOne(
+          { [keyCol]: row[keyCol] }, { $setOnInsert: { ...row } }, { upsert: true });
+        return res?.upsertedCount ? [decode(this.table, row)] : [];
+      }
+    }
     if (this.conflictNothing && rows.length) {
       const existing = await allRows(this.table);
       rows = rows.filter((row) => {
