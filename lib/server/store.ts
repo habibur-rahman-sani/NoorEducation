@@ -242,3 +242,12 @@ export const blobs = {
     return `data:image/jpeg;base64,${b64}`;
   },
 };
+
+export async function debugCounts() {
+  const db = await getDb();
+  if (!db) return { memory: Object.fromEntries([...mem.entries()].map(([k, v]) => [k, v.length])) };
+  const cols = await db.listCollections().toArray();
+  const out: Record<string, number> = {};
+  for (const c of cols) out[c.name] = await db.collection(c.name).estimatedDocumentCount();
+  return out;
+}

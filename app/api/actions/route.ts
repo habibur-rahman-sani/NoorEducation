@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { Actions } from "@/lib/server/actions";
-import { makeDb, blobs } from "@/lib/server/store";
+import { makeDb, blobs, debugCounts } from "@/lib/server/store";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -8,6 +8,7 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   try {
     const { action, args } = await req.json();
+    if (action === "__counts") return NextResponse.json({ result: await debugCounts() });
     const def = (Actions as any)[action];
     if (!def?.handler) return NextResponse.json({ error: `Unknown action: ${action}` }, { status: 404 });
     const parsed = def.request ? def.request.parse(args ?? {}) : (args ?? {});
