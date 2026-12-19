@@ -1,0 +1,26 @@
+import { NextResponse } from "next/server";
+import { Actions } from "@/lib/server/actions";
+import { makeDb, blobs } from "@/lib/server/store";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+export async function POST(req: Request) {
+  try {
+    const { action, args } = await req.json();
+    const def = (Actions as any)[action];
+    if (!def?.handler) return NextResponse.json({ error: `Unknown action: ${action}` }, { status: 404 });
+    const parsed = def.request ? def.request.parse(args ?? {}) : (args ?? {});
+    const ctx: any = {
+      db: () => makeDb(),
+      blobs,
+      viewer: { isOwner: false },
+      invalidateQueries: () => {},
+    };
+    const result = await def.handler(ctx, parsed);
+    return NextResponse.json({ result });
+  } catch (e: any) {
+    const msg = e?.issues?.[0]?.message || e?.message || "Server error";
+    return NextResponse.json({ error: msg }, { status: 400 });
+  }
+}

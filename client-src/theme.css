@@ -1,0 +1,140 @@
+@import url('https://fonts.cdnfonts.com/css/li-ador-noirrit');
+@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  /* Readability first: larger base sizes + generous line-height everywhere.
+     Bengali script needs more vertical room than Latin, so line-heights are
+     deliberately loose and the smallest size stays clearly legible. */
+  --text-xs: 13px;
+  --text-xs--line-height: 19px;
+  --text-sm: 15px;
+  --text-sm--line-height: 23px;
+  --text-base: 17px;
+  --text-base--line-height: 28px;
+  --text-lg: 19px;
+  --text-lg--line-height: 30px;
+  --text-xl: 22px;
+  --text-xl--line-height: 32px;
+  --text-2xl: 26px;
+  --text-2xl--line-height: 36px;
+  --text-3xl: 32px;
+  --text-3xl--line-height: 42px;
+  --text-4xl: 38px;
+  --text-4xl--line-height: 48px;
+  --text-5xl: 50px;
+  --text-5xl--line-height: 58px;
+  --font-sans: "Li Ador Noirrit", "Ador Noirrit", "Hind Siliguri", "Noto Sans Bengali", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  /* YouTube-like home: near-black background, neutral chips, white text.
+     Noor green stays as the brand accent; red is reserved for play. */
+  color-scheme: dark;
+  --bg: #0f0f0f;
+  --surface: #1f1f1f;
+  --surface2: #272727;
+  --text: #f1f1f1;
+  --dim: #aaaaaa;
+  --border: #303030;
+  --accent: #22c55e;
+  --accent2: #10b981;
+  --on-accent: #04150a;
+  --amber: #f59e0b;
+  --red: #ff0033;
+  --radius: 12px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface2: #f2f2f2;
+  --text: #0f0f0f;
+  --dim: #606060;
+  --border: #e5e5e5;
+  --accent: #16a34a;
+  --accent2: #059669;
+  --on-accent: #ffffff;
+  --amber: #d97706;
+  --red: #e60023;
+}
+
+/* Status text tuned for the dark theme stays readable on light too. */
+:root[data-theme="light"] .text-emerald-300,
+:root[data-theme="light"] .text-green-300 { color: #047857; }
+:root[data-theme="light"] .text-red-300 { color: #b91c1c; }
+:root[data-theme="light"] .text-amber-300 { color: #b45309; }
+:root[data-theme="light"] .text-sky-300 { color: #0369a1; }
+
+/* Smooth, YouTube-like motion; respect reduced-motion. */
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text);
+  letter-spacing: 0.15px;
+  font-size: 17px;
+  line-height: 1.75;
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+p, li, label, td, th {
+  line-height: 1.75;
+}
+
+h1, h2, h3, h4 {
+  line-height: 1.45;
+  letter-spacing: 0.1px;
+}
+
+input, select, textarea {
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+::placeholder {
+  color: var(--dim);
+  opacity: 0.95;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.5rem;
+  }
+}
+
+/* Visible scrollbar everywhere so long question/video lists can be
+   fast-scrolled by dragging the thumb (YouTube-like). */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: #717171 transparent;
+}
+::-webkit-scrollbar { width: 12px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #717171;
+  border-radius: 8px;
+  border: 3px solid var(--bg);
+}
+::-webkit-scrollbar-thumb:hover { background: #a3a3a3; }
+.sidebar-scroll { scrollbar-width: thin; scrollbar-color: #525252 transparent; }
+.sidebar-scroll::-webkit-scrollbar { width: 8px; }
+.sidebar-scroll::-webkit-scrollbar-thumb { border: 2px solid var(--bg); }

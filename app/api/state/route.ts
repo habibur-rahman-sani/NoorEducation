@@ -1,9 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { questionsCol, videosCol, postsCol, getBranding, userFromToken, mongoConfigured } from '@/lib/db';
-export async function GET(req: NextRequest) {
-  const [questions, videos, posts, branding, user] = await Promise.all([
-    (await questionsCol()).all(), (await videosCol()).all(), (await postsCol()).all(), getBranding(),
-    userFromToken(req.cookies.get('ne_session')?.value),
-  ]);
-  return NextResponse.json({ questions, videos, posts, branding, mongo: mongoConfigured(), user: user ? { id: user.id, name: user.name, identifier: user.identifier, role: user.role, xp: user.xp } : null });
-}
+import { NextResponse } from "next/server";
+export const dynamic = "force-dynamic";
+// Replaced by /api/actions in the full port.
+export async function GET() { return NextResponse.json({ error: "moved to /api/actions" }, { status: 410 }); }
+export async function POST() { return NextResponse.json({ error: "moved to /api/actions" }, { status: 410 }); }
