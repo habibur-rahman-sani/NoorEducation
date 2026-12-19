@@ -104,6 +104,18 @@ function matches(row: Row, cond?: Cond | AndCond | null): boolean {
   return rv === v || (rv == null && v == null);
 }
 
+function condToFilter(cond?: Cond | AndCond | null): Row {
+  if (!cond) return {};
+  if (cond.kind === "and") return Object.assign({}, ...cond.parts.map((p) => condToFilter(p)));
+  return { [cond.col]: cond.value instanceof Date ? cond.value.getTime() : cond.value };
+}
+async function findRows(table: string, cond?: Cond | AndCond | null): Promise<Row[]> {
+  const db = await getDb();
+  if (!db) return memRows(table).filter((r) => matches(r, cond)).map((r) => ({ ...r }));
+  const docs = await db.collection("ne_" + table).find(condToFilter(cond)).toArray();
+  return docs.map(({ _id, ...rest }: any) => rest as Row);
+}
+
 // ---------- query builders ----------
 class SelectQ {
   private table = ""; private cond: any = null; private orders: { col: string; dir: number }[] = []; private lim: number | null = null;
@@ -112,7 +124,7 @@ class SelectQ {
   orderBy(...o: any[]) { this.orders = o.filter(Boolean); return this; }
   limit(n: number) { this.lim = n; return this; }
   async exec(): Promise<Row[]> {
-    let rows = (await allRows(this.table)).filter((r) => matches(r, this.cond));
+    let rows = await findRows(this.table, this.cond);
     for (const o of [...this.orders].reverse()) {
       rows.sort((a, b) => {
         const av = a[o.col], bv = b[o.col];
@@ -174,11 +186,13 @@ class UpdateQ {
     const db = await getDb();
     const patch: Row = {};
     for (const [k, v] of Object.entries(this.patch)) patch[k] = v instanceof Date ? v.getTime() : v;
-    const rows = (await allRows(this.table)).filter((r) => matches(r, this.cond));
-    for (const r of rows) {
-      if (db) await db.collection("ne_" + this.table).updateOne({ id: r.id }, { $set: patch });
-      else Object.assign(memRows(this.table).find((x) => x.id === r.id) ?? {}, patch);
+    if (db) {
+      await db.collection("ne_" + this.table).updateMany(condToFilter(this.cond), { $set: patch });
+      const rows = await findRows(this.table, this.cond);
+      return rows.map((r) => decode(this.table, r));
     }
+    const rows = (await allRows(this.table)).filter((r) => matches(r, this.cond));
+    for (const r of rows) Object.assign(memRows(this.table).find((x) => x.id === r.id) ?? {}, patch);
     return rows.map((r) => decode(this.table, { ...r, ...patch }));
   }
   then(res: any, rej: any) { return this.exec().then(res, rej); }
@@ -190,9 +204,9 @@ class DeleteQ {
   where(c: any) { this.cond = c; return this; }
   async exec(): Promise<Row[]> {
     const db = await getDb();
-    const rows = (await allRows(this.table)).filter((r) => matches(r, this.cond));
+    const rows = await findRows(this.table, this.cond);
     if (db) {
-      if (rows.length) await db.collection("ne_" + this.table).deleteMany({ id: { $in: rows.map((r) => r.id) } });
+      await db.collection("ne_" + this.table).deleteMany(condToFilter(this.cond));
     } else {
       const keep = memRows(this.table).filter((r) => !matches(r, this.cond));
       mem.set(this.table, keep);
