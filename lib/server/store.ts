@@ -22,6 +22,22 @@ export function makeTable(name: string): any {
 
 // ---------- storage backend ----------
 let mongoDb: Db | null = null;
+// Warm-instance cache for large, rarely-changing tables. Atlas round-trips
+// dominated every request (bootstrap ~9s, videoCatalog ~3.3s); serving
+// these tables from memory for 45s makes warm requests near-instant.
+// Any write through this adapter invalidates the table immediately.
+// Auth/session/user tables are never cached.
+const CACHE_TABLES = new Set([
+  "questions", "tags", "examSets", "examTemplates", "modelTests", "modelGroups",
+  "lessonChapters", "lessonClasses", "explanationVideos", "admissionCalendar",
+  "admissionNotices", "videoChannels", "channelVideos",
+  "videoPlaylists", "playlistItems", "batches", "discussionGroups",
+  "blogPosts", "faqs", "sitePages", "channelSubscriptions", "videoReactions",
+  "classVideoComments",
+]);
+const tableCache = new Map<string, { at: number; rows: Row[] }>();
+const CACHE_TTL_MS = 45_000;
+function invalidateCache(table: string) { tableCache.delete(table); }
 let mongoPromise: Promise<Db | null> | null = null;
 const mem = new Map<string, Row[]>();
 const memCounters = new Map<string, number>();
@@ -32,9 +48,25 @@ async function getDb(): Promise<Db | null> {
   if (mongoDb) return mongoDb;
   if (!mongoPromise) {
     mongoPromise = (async () => {
-      const client = new MongoClient(uri, { serverSelectionTimeoutMS: 8000 });
+      const client = new MongoClient(uri, {
+        serverSelectionTimeoutMS: 8000, maxPoolSize: 10, minPoolSize: 1,
+      });
       await client.connect();
       mongoDb = client.db(process.env.MONGODB_DB || "noor_education");
+      // Indexes for the equality lookups the actions use constantly.
+      // Fire-and-forget: never block the first request on index builds.
+      void (async () => {
+        try {
+          const jobs: Promise<unknown>[] = [];
+          for (const t of Object.keys(TABLES)) {
+            jobs.push(mongoDb!.collection("ne_" + t).createIndex({ id: 1 }));
+          }
+          jobs.push(mongoDb!.collection("ne_users").createIndex({ identifier: 1 }));
+          jobs.push(mongoDb!.collection("ne_sessions").createIndex({ token: 1 }));
+          jobs.push(mongoDb!.collection("ne_appSettings").createIndex({ key: 1 }));
+          await Promise.allSettled(jobs);
+        } catch { /* indexes are an optimisation only */ }
+      })();
       return mongoDb;
     })().catch((e) => { mongoPromise = null; throw e; });
   }
@@ -49,6 +81,14 @@ function memRows(table: string): Row[] {
 async function allRows(table: string): Promise<Row[]> {
   const db = await getDb();
   if (!db) return memRows(table).map((r) => ({ ...r }));
+  if (CACHE_TABLES.has(table)) {
+    const hit = tableCache.get(table);
+    if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.rows.map((r) => ({ ...r }));
+    const docs = await db.collection("ne_" + table).find({}).toArray();
+    const rows = docs.map(({ _id, ...rest }: any) => rest as Row);
+    tableCache.set(table, { at: Date.now(), rows });
+    return rows.map((r) => ({ ...r }));
+  }
   const docs = await db.collection("ne_" + table).find({}).toArray();
   return docs.map(({ _id, ...rest }: any) => rest as Row);
 }
@@ -110,6 +150,10 @@ function condToFilter(cond?: Cond | AndCond | null): Row {
   return { [cond.col]: cond.value instanceof Date ? cond.value.getTime() : cond.value };
 }
 async function findRows(table: string, cond?: Cond | AndCond | null, limit?: number | null): Promise<Row[]> {
+  if (CACHE_TABLES.has(table) && process.env.MONGODB_URI) {
+    const rows = await allRows(table);
+    return rows.filter((r) => matches(r, cond)).slice(0, limit ?? undefined);
+  }
   const db = await getDb();
   if (!db) return memRows(table).filter((r) => matches(r, cond)).slice(0, limit ?? undefined).map((r) => ({ ...r }));
   let cur = db.collection("ne_" + table).find(condToFilter(cond));
@@ -171,6 +215,7 @@ class InsertQ {
       }
     }
     if (rows.length) {
+      invalidateCache(this.table);
       if (db) await db.collection("ne_" + this.table).insertMany(rows.map((r) => ({ ...r })));
       else memRows(this.table).push(...rows.map((r) => ({ ...r })));
     }
@@ -188,6 +233,7 @@ class UpdateQ {
     const db = await getDb();
     const patch: Row = {};
     for (const [k, v] of Object.entries(this.patch)) patch[k] = v instanceof Date ? v.getTime() : v;
+    invalidateCache(this.table);
     if (db) {
       await db.collection("ne_" + this.table).updateMany(condToFilter(this.cond), { $set: patch });
       return [];
@@ -206,6 +252,7 @@ class DeleteQ {
   async exec(): Promise<Row[]> {
     const db = await getDb();
     const rows = await findRows(this.table, this.cond);
+    invalidateCache(this.table);
     if (db) {
       await db.collection("ne_" + this.table).deleteMany(condToFilter(this.cond));
     } else {

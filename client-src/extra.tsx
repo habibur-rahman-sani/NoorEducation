@@ -1965,8 +1965,7 @@ export function LandingPage({ counts, siteName = "নূর এডুকেশ�
                 </span>
               ))}
             </div>
-            <button type="button" onClick={onAdmin}
-              className="mt-3 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-semibold">অ্যাডমিন লগইন</button>
+
           </div>
         </div>
         <p className="mt-8 pb-4 text-center text-sm text-[var(--dim)]">

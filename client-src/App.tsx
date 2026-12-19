@@ -203,6 +203,9 @@ export function App() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [startSpec, setStartSpec] = useState<StartSpec | null>(null);
   const [videoPage, setVideoPage] = useState<string>("home");
+  // Incremented on every Home/logo click; used as VideoSector key so the
+  // feed remounts fresh (home page, no search/chip/watch state can stick).
+  const [homeNonce, setHomeNonce] = useState(0);
   const [videoPageRequest, setVideoPageRequest] = useState<{ page: VideoPageKey; nonce: number }>({ page: "home", nonce: 0 });
   const [channelRequest, setChannelRequest] = useState<{ id: number; nonce: number }>({ id: 0, nonce: 0 });
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -331,6 +334,8 @@ export function App() {
   };
   // Logo / Home always returns to the main home feed, clearing any search.
   const goHome = () => {
+    setHomeNonce((n) => n + 1);
+    setVideoPage("home");
     setHeaderSearch(""); setPageSearch("");
     setVideoSearch({ q: "", nonce: Date.now() });
     setVideoPageRequest({ page: "home", nonce: Date.now() });
@@ -843,9 +848,9 @@ export function App() {
           {bootstrap.isPending ? (
             <p className="py-16 text-center text-[var(--dim)]">লোড হচ্ছে…</p>
           ) : view === "login" ? (
-            <AuthForm mode="login" onAuth={onAuth} onSwitch={() => setView("signup")} onAdmin={() => setView("adminLogin")} />
+            <AuthForm mode="login" onAuth={onAuth} onSwitch={() => setView("signup")} onAdmin={() => setView("login")} />
           ) : view === "adminLogin" ? (
-            <AuthForm mode="admin" hasAdmin={bootstrap.data?.hasAdmin ?? true} onAuth={onAuth} onSwitch={() => setView("login")} onAdmin={() => setView("login")} />
+            <AuthForm mode="login" onAuth={onAuth} onSwitch={() => setView("signup")} onAdmin={() => setView("login")} />
           ) : view === "signup" ? (
             <SignupForm initialTrack={signupTrack} onAuth={onAuth} onSwitch={() => setView("login")} />
           ) : view === "blog" ? (
@@ -858,7 +863,7 @@ export function App() {
           ) : view === "support" ? (
             <SupportPage token="" go={(v) => setView(v as View)} searchQuery={pageSearch} />
           ) : view === "landing" ? (
-            <LandingPage counts={bootstrap.data?.counts} siteName={bootstrap.data?.site.siteName} tracksEnabled={bootstrap.data?.site.tracksEnabled} onLogin={() => setView("login")} onAdmin={() => setView("adminLogin")}
+            <LandingPage counts={bootstrap.data?.counts} siteName={bootstrap.data?.site.siteName} tracksEnabled={bootstrap.data?.site.tracksEnabled} onLogin={() => setView("login")} onAdmin={() => setView("login")}
               onSignup={(track) => { setSignupTrack(track); setView("signup"); }}
               go={(v) => {
                 if (v.startsWith("legal:")) { setLegalKey(v.slice(6) || "about"); setView("legal"); }
@@ -866,7 +871,7 @@ export function App() {
               }} />
           ) : (
             <>
-              <VideoSector token="" user={null} initialVideoId={videoTarget.id} initialNonce={videoTarget.nonce} goView={go}
+              <VideoSector key={`home-${homeNonce}`} token="" user={null} initialVideoId={videoTarget.id} initialNonce={videoTarget.nonce} goView={go}
                 initialSearch={videoSearch} pageRequest={videoPageRequest}
                 channelRequest={channelRequest} onPageChange={setVideoPage}
                 onRequireLogin={() => setView("login")}
@@ -1068,7 +1073,7 @@ export function App() {
             </p>
           )}
           {view === "dashboard" || view === "video" ? (
-            <VideoSector token={token} user={user} initialVideoId={videoTarget.id} initialNonce={videoTarget.nonce}
+            <VideoSector key={`home-${homeNonce}`} token={token} user={user} initialVideoId={videoTarget.id} initialNonce={videoTarget.nonce}
               initialSearch={videoSearch} pageRequest={videoPageRequest}
               channelRequest={channelRequest} onPageChange={setVideoPage}
               goPractice={goPractice} goPremium={() => go("premium")} goView={go}
@@ -1188,7 +1193,7 @@ export function App() {
           ) : view === "soon" ? (
             <Soon title={soonTitle} onBack={goBack} />
           ) : (
-            <VideoSector token={token} user={user} initialVideoId={0} initialNonce={0}
+            <VideoSector key={`home-${homeNonce}`} token={token} user={user} initialVideoId={0} initialNonce={0}
               pageRequest={videoPageRequest} channelRequest={channelRequest} onPageChange={setVideoPage}
               goPractice={goPractice} goPremium={() => go("premium")} goView={go}
               openLessonChapter={openLessonChapter} openLessonClass={openLessonClass} />
@@ -1244,7 +1249,7 @@ export function App() {
             ["dashboard", "হোম", Home], ["qbank", "প্রশ্নব্যাংক", Archive],
             ["exam", "পরীক্ষা", FileText], ["discussion", "ডিসকাশন", MessagesSquare],
           ] as [View, string, LucideIcon][]).map(([v, label, Icon]) => (
-            <button key={v} type="button" onClick={() => go(v)} aria-label={label} aria-current={isActive(v) ? "page" : undefined}
+            <button key={v} type="button" onClick={() => (v === "dashboard" ? goHome() : go(v))} aria-label={label} aria-current={isActive(v) ? "page" : undefined}
               className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive(v) ? "text-[var(--text)]" : "text-[var(--dim)]"}`}>
               <Icon size={20} />{label}
             </button>
@@ -1673,60 +1678,35 @@ function fmtStudyTime(totalSec: number): string {
 }
 
 
-function AuthForm({ mode, hasAdmin = true, onAuth, onSwitch, onAdmin }: {
-  mode: "login" | "admin"; hasAdmin?: boolean; onAuth: (t: string, u: User) => void; onSwitch: () => void; onAdmin: () => void;
+function AuthForm({ onAuth, onSwitch }: {
+  mode?: string; hasAdmin?: boolean; onAuth: (t: string, u: User) => void; onSwitch: () => void; onAdmin?: () => void;
 }) {
-  const [adminName, setAdminName] = useState("");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const setupAdmin = useMutation({
-    mutationFn: () => api.createFirstAdmin({ name: adminName, identifier, password }),
-    onSuccess: (r) => onAuth(r.token, r.user),
-    onError: (e) => setError(errMsg(e)),
-  });
   const login = useMutation({
     mutationFn: () => api.login({ identifier, password }),
-    onSuccess: (r) => {
-      if (mode === "admin" && r.user.role !== "admin") { setError("এটি অ্যাডমিন অ্যাকাউন্ট নয়।"); return; }
-      onAuth(r.token, r.user);
-    },
+    onSuccess: (r) => onAuth(r.token, r.user),
     onError: (e) => setError(errMsg(e)),
   });
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
-    if (!identifier.trim() || !password) { setError("মোবাইল/ইমেইল ও পাসওয়ার্ড দুটোই দিন।"); return; }
-    if (mode === "admin" && !hasAdmin) {
-      if (adminName.trim().length < 2) { setError("অ্যাডমিনের নাম লিখুন।"); return; }
-      if (password.length < 8) { setError("অ্যাডমিন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।"); return; }
-      setError("");
-      setupAdmin.mutate();
-      return;
-    }
+    if (!identifier.trim() || !password) { setError("ইউজারনেম/মোবাইল/ইমেইল ও পাসওয়ার্ড দুটোই দিন।"); return; }
     setError("");
     login.mutate();
   };
   return (
     <div className="mx-auto max-w-md py-10">
       <Card>
-        <h1 className="text-2xl font-bold">{mode === "admin" ? (hasAdmin ? "অ্যাডমিন লগইন" : "প্রথম অ্যাডমিন তৈরি করুন") : "লগইন করুন"}</h1>
+        <h1 className="text-2xl font-bold">লগইন করুন</h1>
         <p className="mt-1 text-sm text-[var(--dim)]">
-          {mode === "admin" && !hasAdmin
-            ? "এটি একবারের সেটআপ, শুধু সাইটের মালিকের জন্য: নিজের Gmail/ইমেইল বা ফোন নম্বর ও শক্ত পাসওয়ার্ড দিয়ে অ্যাডমিন অ্যাকাউন্ট তৈরি করুন। এরপর এই তথ্য দিয়েই অ্যাডমিন লগইন হবে — অন্য কারো সঙ্গে শেয়ার করবেন না।"
-            : "Gmail/ইমেইল অথবা ফোন নম্বর ও পাসওয়ার্ড দিয়ে ঢুকুন। Google দিয়ে সরাসরি লগইন ও OTP পরের ধাপে আসবে।"}
+          Gmail/ইমেইল, ফোন নম্বর বা ইউজারনেম ও পাসওয়ার্ড দিয়ে ঢুকুন।
         </p>
         <form onSubmit={submit} className="mt-5 space-y-4">
-          {mode === "admin" && !hasAdmin && (
-            <div>
-              <label htmlFor="admin-name" className={labelCls}>অ্যাডমিনের নাম</label>
-              <input {...FIELDS.createFirstAdmin.name} id="admin-name" aria-label="অ্যাডমিনের নাম" className={inputCls} value={adminName}
-                onChange={(e) => setAdminName(e.target.value)} placeholder="আপনার নাম" autoComplete="name" />
-            </div>
-          )}
           <div>
-            <label htmlFor="identifier" className={labelCls}>Gmail/ইমেইল বা ফোন নম্বর</label>
+            <label htmlFor="identifier" className={labelCls}>Gmail/ইমেইল, ফোন নম্বর বা ইউজারনেম</label>
             <input {...FIELDS.login.identifier} id="identifier" aria-label="Gmail বা ইমেইল অথবা ফোন নম্বর" className={inputCls} value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)} placeholder="you@gmail.com অথবা 017xxxxxxxx" autoComplete="username" />
+              onChange={(e) => setIdentifier(e.target.value)} placeholder="you@gmail.com / 017xxxxxxxx / ইউজারনেম" autoComplete="username" />
           </div>
           <div>
             <label htmlFor="password" className={labelCls}>পাসওয়ার্ড / PIN</label>
@@ -1734,25 +1714,14 @@ function AuthForm({ mode, hasAdmin = true, onAuth, onSwitch, onAdmin }: {
               onChange={(e) => setPassword(e.target.value)} placeholder="••••••" autoComplete="current-password" />
           </div>
           {error && <p role="alert" className="rounded-xl bg-red-500/10 px-4 py-2 text-sm text-red-300">{error}</p>}
-          <button type="submit" disabled={login.isPending || setupAdmin.isPending} className="w-full rounded-full bg-[var(--accent)] py-3 font-bold text-[var(--on-accent)] disabled:opacity-60">
-            {login.isPending || setupAdmin.isPending ? "অপেক্ষা করুন…" : mode === "admin" && !hasAdmin ? "অ্যাডমিন অ্যাকাউন্ট তৈরি করুন" : "লগইন"}
+          <button type="submit" disabled={login.isPending} className="w-full rounded-full bg-[var(--accent)] py-3 font-bold text-[var(--on-accent)] disabled:opacity-60">
+            {login.isPending ? "অপেক্ষা করুন…" : "লগইন"}
           </button>
         </form>
-        <div className="mt-5 rounded-xl bg-[var(--surface2)] p-4 text-sm leading-relaxed">
-          {mode === "admin" ? (
-            <p>{hasAdmin
-              ? "সেটআপের সময় দেওয়া Gmail/ইমেইল বা ফোন নম্বর ও পাসওয়ার্ড দিয়ে লগইন করুন। পাসওয়ার্ড বদলাতে প্রোফাইলে যান।"
-              : "নিরাপত্তার জন্য কোনো তৈরি অ্যাডমিন পাসওয়ার্ড দেওয়া নেই — প্রথম অ্যাডমিন আপনি নিজেই তৈরি করবেন।"}</p>
-          ) : (
-            <p><strong>ডেমো ছাত্র অ্যাকাউন্ট:</strong> 01700000000 / 123456<br />
-            <span className="text-[var(--dim)]">চালিয়ে দেখার জন্য ব্যবহার করুন, অথবা নিজের অ্যাকাউন্ট খুলুন।</span></p>
-          )}
-        </div>
         <div className="mt-4 flex justify-between text-sm">
           <button type="button" onClick={onSwitch} className="font-medium text-[var(--accent)]">
-            {mode === "admin" ? "ছাত্র লগইন" : "নতুন অ্যাকাউন্ট খুলুন"}
+            নতুন অ্যাকাউন্ট খুলুন
           </button>
-          {mode === "login" && <button type="button" onClick={onAdmin} className="text-[var(--dim)]">অ্যাডমিন লগইন</button>}
         </div>
       </Card>
     </div>
@@ -13414,7 +13383,7 @@ function VcThumb({ video, channel, className = "aspect-video w-full", progressPc
   return (
     <span className={`relative block overflow-hidden bg-black ${className}`}>
       {video.thumbnailUrl ? (
-        <img src={video.thumbnailUrl} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" loading="lazy" />
+        <img src={video.thumbnailUrl.replace("/hqdefault.jpg", "/mqdefault.jpg")} alt="" decoding="async" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" loading="lazy" />
       ) : (
         <span className="flex h-full w-full flex-col items-center justify-center gap-1 p-3 text-center text-white transition-transform duration-300 group-hover:scale-[1.03]"
           style={{ background: channel?.color ?? "linear-gradient(135deg,#14532d,#22c55e)" }}>

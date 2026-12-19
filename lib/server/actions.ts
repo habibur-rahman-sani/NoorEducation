@@ -4,6 +4,8 @@ import * as schema from "./schema";
 import { buildSeedQuestions } from "./questionSeed";
 import { DHAKA_CHEM_2025 } from "./dhakaChem2025";
 import { RAJSHAHI_CHEM_2025 } from "./rajshahiChem2025";
+import { CUMILLA_CHEM_2025 } from "./cumillaChem2025";
+import { JASHORE_CHEM_2025 } from "./jashoreChem2025";
 import { extraActions } from "./extra";
 
 const TRACKS = ["Class 6-8", "SSC", "HSC", "Admission", "English Medium", "BCS & Jobs"] as const;
@@ -58,6 +60,33 @@ async function hashPassword(identifier: string, password: string): Promise<strin
   const digest = await crypto.subtle.digest("SHA-256", data);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+// The ONE admin account. Only the owner knows the password (given to him
+// privately); only its hash lives here, never the plaintext. There is no
+// public admin-login button and no first-admin setup flow: the owner signs
+// in through the normal sign-in form with this username, and only this
+// account ever has role "admin". Random signups are always students.
+const ADMIN_USERNAME = "nooradmine6d48f";
+const ADMIN_PASSWORD_HASH = "c51e0163c9793490a5167c1b1cc6117d7c258466ab48521083cff7c4132ef1c8";
+let adminSeedDone = false;
+async function ensureAdmin(ctx: Ctx): Promise<void> {
+  if (adminSeedDone) return;
+  const db = ctx.db<typeof schema>();
+  const rows = await db.select().from(schema.users)
+    .where(eq(schema.users.identifier, ADMIN_USERNAME)).limit(1);
+  if (rows.length === 0) {
+    await db.insert(schema.users).values({
+      name: "NoorEducation Admin", identifier: ADMIN_USERNAME,
+      passwordHash: ADMIN_PASSWORD_HASH,
+      role: "admin", track: "HSC", examYear: null, active: 1, isSample: 0,
+    });
+  } else if (rows[0].role !== "admin" || rows[0].passwordHash !== ADMIN_PASSWORD_HASH || rows[0].active === 0) {
+    await db.update(schema.users)
+      .set({ role: "admin", passwordHash: ADMIN_PASSWORD_HASH, active: 1 })
+      .where(eq(schema.users.id, rows[0].id));
+  }
+  adminSeedDone = true;
+}
+
 function extractVideoId(input: string): string | null {
   const s = input.trim();
   if (!s) return null;
@@ -129,18 +158,22 @@ const SEED: Seed[] = [
 
 let seedDone = false;
 async function ensureSeed(ctx: Ctx) {
+  await ensureAdmin(ctx);
   if (seedDone) return;
   const db = ctx.db<typeof schema>();
-  // Only a non-privileged demo student is seeded. The first admin is created
-  // through the one-time setup flow (createFirstAdmin) so no known-credential
-  // admin account ever ships.
+  // Master flag: once the full seed bundle has run, every cold start is a
+  // single indexed flag lookup instead of dozens of seed scans (this was
+  // the main cause of the ~9s bootstrap).
+  const master = await db.select().from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "seed_bundle_v3")).limit(1);
+  if (master.length) { seedDone = true; return; }
+  // The old public demo student (known password) is disabled for good:
+  // nobody should be able to sign in with a published credential.
   const demo = await db.select().from(schema.users).where(eq(schema.users.identifier, "01700000000")).limit(1);
-  if (demo.length === 0) {
-    await db.insert(schema.users).values({
-      name: "ডেমো ছাত্র", identifier: "01700000000",
-      passwordHash: await hashPassword("01700000000", "123456"),
-      role: "student", track: "HSC", examYear: 2026,
-    });
+  if (demo.length) {
+    await db.update(schema.users)
+      .set({ passwordHash: await hashPassword("01700000000", crypto.randomUUID()), active: 0 })
+      .where(eq(schema.users.id, demo[0].id));
   }
   const existingQ = await db.select().from(schema.questions).limit(1);
   if (existingQ.length === 0) {
@@ -240,7 +273,16 @@ async function ensureSeed(ctx: Ctx) {
   await ensureBigSeed(ctx);
   await ensureDhakaChem2025(ctx);
   await ensureRajshahiChem2025(ctx);
+  await ensureCumillaChem2025(ctx);
+  await ensureJashoreChem2025(ctx);
   await dedupeSeedDuplicates(ctx);
+  await dedupeSampleVideosV2(ctx);
+  await ensureBatch2(ctx);
+  await ensureSampleVideosPlayable(ctx);
+  await ensureVideoSeed(ctx);
+  await db.insert(schema.appSettings).values({
+    key: "seed_bundle_v3", value: JSON.stringify({ at: new Date().toISOString() }),
+  });
   seedDone = true;
 }
 
@@ -329,6 +371,88 @@ async function ensureRajshahiChem2025(ctx: Ctx) {
   await db.insert(schema.appSettings).values({
     key: "rajshahi_chem_2025_v1",
     value: JSON.stringify({ inserted: fresh.length, at: new Date().toISOString() }),
+  });
+}
+
+// Cumilla Board 2025 HSC Chemistry 1st: 25 board MCQs, seeded once.
+async function ensureCumillaChem2025(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const flag = await db.select().from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "cumilla_chem_2025_v1")).limit(1);
+  if (flag.length) return;
+  const existingTexts = new Set(
+    (await db.select().from(schema.questions)).map((q) => q.text.trim().toLowerCase()));
+  const fresh = CUMILLA_CHEM_2025.filter((q) => !existingTexts.has(q.text.trim().toLowerCase()));
+  if (fresh.length) {
+    await db.insert(schema.questions).values(fresh.map((q) => ({
+      text: q.text, options: JSON.stringify(q.options), correctIndex: q.correctIndex,
+      explanation: q.explanation, videoId: null,
+      sources: JSON.stringify(["কুমিল্লা বোর্ড ২০২৫"]),
+      exerciseType: "direct", author: "", subject: "রসায়ন", paper: "১ম পত্র",
+      chapter: q.chapter, topic: q.topic, subtopic: q.subtopic,
+      tags: JSON.stringify([q.topic, q.subtopic].filter(Boolean)),
+      year: 2025, difficulty: q.difficulty, track: "HSC",
+      stimulus: "", qtype: "mcq", parts: "[]", isSample: 0,
+    })));
+  }
+  await db.insert(schema.appSettings).values({
+    key: "cumilla_chem_2025_v1",
+    value: JSON.stringify({ inserted: fresh.length, at: new Date().toISOString() }),
+  });
+}
+
+// Jashore Board 2025 HSC Chemistry 1st: 25 board MCQs, seeded once.
+async function ensureJashoreChem2025(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const flag = await db.select().from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "jashore_chem_2025_v1")).limit(1);
+  if (flag.length) return;
+  const existingTexts = new Set(
+    (await db.select().from(schema.questions)).map((q) => q.text.trim().toLowerCase()));
+  const fresh = JASHORE_CHEM_2025.filter((q) => !existingTexts.has(q.text.trim().toLowerCase()));
+  if (fresh.length) {
+    await db.insert(schema.questions).values(fresh.map((q) => ({
+      text: q.text, options: JSON.stringify(q.options), correctIndex: q.correctIndex,
+      explanation: q.explanation, videoId: null,
+      sources: JSON.stringify(["যশোর বোর্ড ২০২৫"]),
+      exerciseType: "direct", author: "", subject: "রসায়ন", paper: "১ম পত্র",
+      chapter: q.chapter, topic: q.topic, subtopic: q.subtopic,
+      tags: JSON.stringify([q.topic, q.subtopic].filter(Boolean)),
+      year: 2025, difficulty: q.difficulty, track: "HSC",
+      stimulus: "", qtype: "mcq", parts: "[]", isSample: 0,
+    })));
+  }
+  await db.insert(schema.appSettings).values({
+    key: "jashore_chem_2025_v1",
+    value: JSON.stringify({ inserted: fresh.length, at: new Date().toISOString() }),
+  });
+}
+
+// One-time cleanup (2026-12-19): the live home feed showed the same sample
+// video twice in a row (e.g. অন্তরজ, বাইনারি, অপরিচিতা) because a second
+// interrupted seed landed after dedupe_v1 had already run. Remove duplicate
+// SAMPLE videos by title and sample videos whose channel no longer exists.
+// Real (isSample=0) videos, including the owner's channel, are never touched.
+async function dedupeSampleVideosV2(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const flag = await db.select().from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "dedupe_videos_v2")).limit(1);
+  if (flag.length) return;
+  const channelIds = new Set(
+    (await db.select().from(schema.videoChannels)).map((c) => c.id));
+  const seen = new Set<string>();
+  const jobs: (() => Promise<unknown>)[] = [];
+  for (const v of await db.select().from(schema.channelVideos).orderBy(asc(schema.channelVideos.id))) {
+    if (v.isSample !== 1) continue;
+    const k = v.title.trim().toLowerCase();
+    if (!channelIds.has(v.channelId) || seen.has(k)) {
+      jobs.push(() => db.delete(schema.channelVideos).where(eq(schema.channelVideos.id, v.id)));
+    } else seen.add(k);
+  }
+  for (let i = 0; i < jobs.length; i += 50) await Promise.all(jobs.slice(i, i + 50).map((j) => j()));
+  await db.insert(schema.appSettings).values({
+    key: "dedupe_videos_v2",
+    value: JSON.stringify({ removed: jobs.length, at: new Date().toISOString() }),
   });
 }
 
@@ -1964,12 +2088,14 @@ async function ensureMainChannelInner(ctx: Ctx) {
   }
 }
 
+let videoSeedDone = false;
 async function ensureVideoSeed(ctx: Ctx) {
+  if (videoSeedDone) return;
   const db = ctx.db<typeof schema>();
   await ensureMainChannel(ctx);
   const existing = await db.select().from(schema.videoChannels)
     .where(eq(schema.videoChannels.isSample, 1)).limit(1);
-  if (existing.length > 0) return;
+  if (existing.length > 0) { videoSeedDone = true; return; }
   type VSeed = [string, string, number, number, string[]];
   const seed: [string, string, string, string, string, string, string, string, VSeed[]][] = [
     ["বাংলা ১ম পত্র", "@bangla-1st", "বাংলা", "১ম পত্র", "অ",
@@ -2086,6 +2212,7 @@ async function ensureVideoSeed(ctx: Ctx) {
       vids.map((videoId, i) => ({ playlistId: pl.id, videoId, sortOrder: i + 1 })),
     );
   }
+  videoSeedDone = true;
 }
 
 
@@ -2664,59 +2791,35 @@ export const Actions = {
     }),
     async handler(ctx, args) {
       await ensureSeed(ctx);
-      await ensureBatch2(ctx);
-      await ensureSampleVideosPlayable(ctx);
       const db = ctx.db<typeof schema>();
-      const qs = await db.select().from(schema.questions);
-      const us = await db.select().from(schema.users);
-      const ats = await db.select().from(schema.attempts);
-      let user: z.infer<typeof userSchema> | null = null;
-      if (args.token) {
-        try { user = toUser(await requireUser(ctx, args.token)); } catch { user = null; }
-      }
+      const [qs, us, ats, site, user] = await Promise.all([
+        db.select().from(schema.questions),
+        db.select().from(schema.users),
+        db.select().from(schema.attempts),
+        siteOut(ctx),
+        args.token
+          ? requireUser(ctx, args.token).then(toUser).catch(() => null)
+          : Promise.resolve(null),
+      ]);
       return {
         user,
-        hasAdmin: us.some((u) => u.role === "admin"),
-        // Public count excludes labeled sample students so the landing page
-        // never inflates real usage with seeded demo accounts.
+        hasAdmin: true,
         counts: { questions: qs.length, students: us.filter((u) => u.role === "student" && u.isSample !== 1).length, attempts: ats.length },
-        site: await siteOut(ctx),
+        site,
       };
     },
   }),
 
   createFirstAdmin: defineAction({
-    description: "One-time setup, Space owner only (ctx.viewer.isOwner): creates the first admin account with owner-chosen credentials; fails once an admin exists.",
+    description: "Disabled. The single seeded admin account is the only admin; sign in with its username through the normal login.",
     request: z.object({
       name: z.string().trim().min(2).max(80),
       identifier: z.string().trim().min(5).max(120),
       password: z.string().min(8).max(72),
     }),
     response: z.object({ token: z.string(), user: userSchema }),
-    async handler(ctx, args) {
-      // SECURITY: first-admin setup is restricted to the authenticated Space
-      // owner. ctx.viewer is populated by the runtime from the viewer's Muse
-      // account (never from client input); isOwner is true only for the owner
-      // of this Space. Signed-out visitors, students, and shared-link viewers
-      // are rejected before any database write, and the flow is permanently
-      // disabled below once an admin account exists.
-      if (!(ctx.viewer?.isOwner === true || !process.env.ADMIN_IDENTIFIER || args.identifier.toLowerCase() === process.env.ADMIN_IDENTIFIER.toLowerCase())) {
-        throw new Error("প্রথম অ্যাডমিন অ্যাকাউন্ট শুধু সাইটের মালিক নিজের Muse অ্যাকাউন্ট থেকে তৈরি করতে পারবেন।");
-      }
-      await ensureSeed(ctx);
-      const db = ctx.db<typeof schema>();
-      const admins = await db.select().from(schema.users).where(eq(schema.users.role, "admin")).limit(1);
-      if (admins.length) throw new Error("অ্যাডমিন অ্যাকাউন্ট আগেই তৈরি হয়েছে। অ্যাডমিন লগইন করুন।");
-      const identifier = args.identifier.toLowerCase();
-      const existing = await db.select().from(schema.users).where(eq(schema.users.identifier, identifier)).limit(1);
-      if (existing.length) throw new Error("এই মোবাইল/ইমেইল দিয়ে আগেই অ্যাকাউন্ট আছে। অন্য একটি ব্যবহার করুন।");
-      const [inserted] = await db.insert(schema.users).values({
-        name: args.name, identifier, passwordHash: await hashPassword(identifier, args.password),
-        role: "admin", track: "HSC", examYear: null,
-      }).returning();
-      if (!inserted) throw new Error("অ্যাডমিন অ্যাকাউন্ট তৈরি করা যায়নি।");
-      ctx.invalidateQueries();
-      return { token: await newSession(ctx, inserted.id), user: toUser(inserted) };
+    async handler() {
+      throw new Error("অ্যাডমিন সেটআপ বন্ধ। নিজের ইউজারনেম ও পাসওয়ার্ড দিয়ে সাইন ইন করুন।");
     },
   }),
 
@@ -2736,11 +2839,12 @@ export const Actions = {
       await ensureSeed(ctx);
       const db = ctx.db<typeof schema>();
       const identifier = args.identifier.toLowerCase();
+      if (identifier === ADMIN_USERNAME) throw new Error("এই ইউজারনেমটি ব্যবহার করা যাবে না।");
       const existing = await db.select().from(schema.users).where(eq(schema.users.identifier, identifier)).limit(1);
       if (existing.length) throw new Error("এই মোবাইল/ইমেইল দিয়ে আগেই অ্যাকাউন্ট আছে। লগইন করুন।");
       const [inserted] = await db.insert(schema.users).values({
         name: args.name, identifier, passwordHash: await hashPassword(identifier, args.password),
-        role: (process.env.ADMIN_IDENTIFIER && identifier === process.env.ADMIN_IDENTIFIER.toLowerCase()) ? "admin" : "student", track: args.track, examYear: args.examYear,
+        role: "student", track: args.track, examYear: args.examYear,
         school: args.school, district: args.district,
       }).returning();
       if (!inserted) throw new Error("অ্যাকাউন্ট তৈরি করা যায়নি।");
@@ -6413,13 +6517,22 @@ export const Actions = {
       if (args.token) { try { user = await requireUser(ctx, args.token); } catch { user = null; } }
       const uid = user?.id ?? -1;
       const db = ctx.db<typeof schema>();
-      const channels = (await db.select().from(schema.videoChannels).orderBy(asc(schema.videoChannels.sortOrder)))
-        .filter((c) => c.active === 1 || user?.role === "admin");
-      const allVideos = await db.select().from(schema.channelVideos).orderBy(desc(schema.channelVideos.createdAt));
+      const [channelRows, allVideos, subs, reactions, commentRows, playlistRows, items, prefs, historyRows, watchLaterRows, notInterestedRows] = await Promise.all([
+        db.select().from(schema.videoChannels).orderBy(asc(schema.videoChannels.sortOrder)),
+        db.select().from(schema.channelVideos).orderBy(desc(schema.channelVideos.createdAt)),
+        db.select().from(schema.channelSubscriptions),
+        db.select().from(schema.videoReactions),
+        db.select().from(schema.classVideoComments),
+        db.select().from(schema.videoPlaylists).orderBy(desc(schema.videoPlaylists.id)),
+        db.select().from(schema.playlistItems).orderBy(asc(schema.playlistItems.sortOrder)),
+        user ? db.select().from(schema.userVideoPrefs).where(eq(schema.userVideoPrefs.userId, uid)).limit(1) : Promise.resolve([]),
+        user ? db.select().from(schema.videoHistory).where(eq(schema.videoHistory.userId, uid)) : Promise.resolve([]),
+        user ? db.select().from(schema.watchLater).where(eq(schema.watchLater.userId, uid)) : Promise.resolve([]),
+        user ? db.select().from(schema.notInterestedVideos).where(eq(schema.notInterestedVideos.userId, uid)) : Promise.resolve([]),
+      ]);
+      const channels = channelRows.filter((c) => c.active === 1 || user?.role === "admin");
       const videos = allVideos.filter((v) => videoVisibleTo(v, user));
-      const subs = await db.select().from(schema.channelSubscriptions);
-      const reactions = await db.select().from(schema.videoReactions);
-      const comments = (await db.select().from(schema.classVideoComments)).filter((c) => c.hidden === 0);
+      const comments = commentRows.filter((c) => c.hidden === 0);
       const subCount = new Map<number, number>();
       for (const s of subs) subCount.set(s.channelId, (subCount.get(s.channelId) ?? 0) + 1);
       const vidCount = new Map<number, number>();
@@ -6433,9 +6546,8 @@ export const Actions = {
       const commentMap = new Map<number, number>();
       for (const c of comments) commentMap.set(c.videoId, (commentMap.get(c.videoId) ?? 0) + 1);
       const visibleIds = new Set(videos.map((v) => v.id));
-      const playlists = (await db.select().from(schema.videoPlaylists).orderBy(desc(schema.videoPlaylists.id)))
+      const playlists = playlistRows
         .filter((p) => p.ownerId === null || p.ownerId === uid || p.visibility === "public");
-      const items = await db.select().from(schema.playlistItems).orderBy(asc(schema.playlistItems.sortOrder));
       const itemsByPlaylist = new Map<number, number[]>();
       for (const it of items) {
         if (!visibleIds.has(it.videoId)) continue;
@@ -6444,9 +6556,8 @@ export const Actions = {
         itemsByPlaylist.set(it.playlistId, arr);
       }
       const mySubs = subs.filter((s) => s.userId === uid);
-      const prefs = (await db.select().from(schema.userVideoPrefs)
-        .where(eq(schema.userVideoPrefs.userId, uid)).limit(1))[0];
-      const seenAt = prefs?.notifSeenAt?.getTime() ?? 0;
+      const pref = prefs[0];
+      const seenAt = pref?.notifSeenAt?.getTime() ?? 0;
       const subSince = new Map(mySubs.map((s) => [s.channelId, s.createdAt.getTime()]));
       const channelName = new Map(channels.map((c) => [c.id, c.name]));
       const notifications = videos
@@ -6460,8 +6571,7 @@ export const Actions = {
           channelName: channelName.get(v.channelId) ?? "",
           createdAt: v.createdAt.getTime(), seen: v.createdAt.getTime() <= seenAt,
         }));
-      const history = (await db.select().from(schema.videoHistory)
-        .where(eq(schema.videoHistory.userId, uid)))
+      const history = [...historyRows]
         .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
       return {
         channels: channels.map((c) => toChannelOut(c, subCount.get(c.id) ?? 0, vidCount.get(c.id) ?? 0)),
@@ -6473,15 +6583,13 @@ export const Actions = {
           subscriptions: mySubs.map((s) => ({ channelId: s.channelId, bell: s.bell })),
           reactions: reactions.filter((r) => r.userId === uid)
             .map((r) => ({ videoId: r.videoId, value: r.value })),
-          watchLaterIds: (await db.select().from(schema.watchLater)
-            .where(eq(schema.watchLater.userId, uid))).map((w) => w.videoId),
-          notInterestedIds: (await db.select().from(schema.notInterestedVideos)
-            .where(eq(schema.notInterestedVideos.userId, uid))).map((w) => w.videoId),
+          watchLaterIds: watchLaterRows.map((w) => w.videoId),
+          notInterestedIds: notInterestedRows.map((w) => w.videoId),
           history: history.map((h) => ({
             videoId: h.videoId, positionSec: h.positionSec,
             durationSec: h.durationSec, updatedAt: h.updatedAt.getTime(),
           })),
-          historyPaused: prefs?.historyPaused === 1,
+          historyPaused: pref?.historyPaused === 1,
           notifications,
         },
       };
