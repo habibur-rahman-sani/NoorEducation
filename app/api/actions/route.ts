@@ -17,7 +17,7 @@ export async function POST(req: Request) {
       viewer: { isOwner: false },
       invalidateQueries: () => {},
     };
-    const result = await def.handler(ctx, parsed);
+    const t0=Date.now(); const result = await def.handler(ctx, parsed); console.log("action",action,Date.now()-t0,"ms");
     return NextResponse.json({ result });
   } catch (e: any) {
     const msg = e?.issues?.[0]?.message || e?.message || "Server error";

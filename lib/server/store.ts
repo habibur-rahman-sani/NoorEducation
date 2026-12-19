@@ -49,7 +49,7 @@ function memRows(table: string): Row[] {
 async function allRows(table: string): Promise<Row[]> {
   const db = await getDb();
   if (!db) return memRows(table).map((r) => ({ ...r }));
-  const docs = await db.collection("ne_" + table).find({}).toArray();
+  const t0=Date.now(); const docs = await db.collection("ne_" + table).find({}).toArray(); console.log("allRows",table,docs.length,Date.now()-t0);
   return docs.map(({ _id, ...rest }: any) => rest as Row);
 }
 
