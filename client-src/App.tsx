@@ -19,6 +19,7 @@ import { DiscussionPage, HistoryFull, MockWizard, QuickFlow } from "./extra2";
 import defaultLogo from "./logo";
 import { BooksPage, BookReader, AdminBooks, type Book } from "./books";
 import { NotesPage, AdminNotes, type LearningNote } from "./notes";
+import { AdmissionChart, GpaChecker, AdminAdmission } from "./admission";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) });
 
@@ -7092,7 +7093,7 @@ function AdminBookTaxonomy({ token }: { token: string }) {
 
 function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: string }) {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"overview" | "branding" | "control" | "questions" | "add" | "bulk" | "qdb" | "tags" | "students" | "reports" | "exams" | "studio" | "lessons" | "explanation" | "admission" | "groups" | "game" | "content" | "sync" | "discussion" | "books">("overview");
+  const [tab, setTab] = useState<"overview" | "branding" | "control" | "questions" | "add" | "bulk" | "qdb" | "tags" | "students" | "reports" | "exams" | "studio" | "lessons" | "explanation" | "admission" | "groups" | "game" | "content" | "sync" | "discussion" | "books" | "notes" | "admchart">("overview");
   const [form, setForm] = useState<QForm>(EMPTY_QFORM);
   const [bulkText, setBulkText] = useState("");
   const [bulkResult, setBulkResult] = useState<{ imported: number; errors: string[] } | null>(null);
@@ -7198,7 +7199,7 @@ function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: 
     ["overview", "সারসংক্ষেপ"], ["branding", "ব্র্যান্ডিং ও চ্যানেল 🎨"], ["control", "নিয়ন্ত্রণ কেন্দ্র"], ["questions", "সব প্রশ্ন"], ["add", form.id ? "প্রশ্ন এডিট" : "প্রশ্ন যোগ"],
     ["qdb", "PDF → JSON প্রশ্ন আপলোড"], ["bulk", "বাল্ক ইমপোর্ট (টেক্সট)"], ["studio", "Noor Studio 🎬"], ["exams", "পরীক্ষা ব্যবস্থাপনা"],
     ["lessons", "লেসন ব্যবস্থাপনা"], ["books", "বই ব্যবস্থাপনা 📚"], ["notes", "নোট ব্যবস্থাপনা 📝"], ["explanation", "ব্যাখ্যা ভিডিও"],
-    ["admission", "অ্যাডমিশন ক্যালেন্ডার"], ["groups", "মডেল গ্রুপ"],
+    ["admission", "অ্যাডমিশন ক্যালেন্ডার"], ["admchart", "ভর্তি চার্ট 🎓"], ["groups", "মডেল গ্রুপ"],
     ["game", "গেমিফিকেশন ও অ্যানালিটিক্স"],
     ["content", "কনটেন্ট (ব্লগ/FAQ/পেজ)"],
     ["discussion", "ডিসকাশন মডারেশন"], ["sync", "সিঙ্ক ও লঞ্চ"],
@@ -7242,6 +7243,7 @@ function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: 
           {tab === "studio" && <AdminStudio token={token} />}
           {tab === "books" && (<><AdminBookTaxonomy token={token} /><AdminBooks token={token} /></>)}
           {tab === "notes" && <AdminNotes token={token} />}
+          {tab === "admchart" && <div className="mt-4"><AdminAdmission token={token} /></div>}
           {tab === "exams" && <AdminExams token={token} questions={d.questions} />}
           {tab === "game" && <AdminGamification token={token} />}
           {tab === "content" && <div className="mt-4"><AdminContent token={token} /></div>}
@@ -10564,14 +10566,14 @@ function AdmissionPage({ token, user, goPractice, openInstitution, onExamName, o
   openResult: (attemptId: number) => void;
   searchQuery?: string;
 }) {
-  const [tab, setTab] = useState<"dashboard" | "exams" | "calendar" | "target">("dashboard");
+  const [tab, setTab] = useState<"dashboard" | "chart" | "checker" | "exams" | "calendar" | "target">("chart");
   const data = useQuery({
     queryKey: ["admissionCatalog", token],
     queryFn: () => api.admissionCatalog({ token, todayKey: todayKey() }),
   });
   const d = data.data;
   const tabs = [
-    ["dashboard", "ড্যাশবোর্ড"], ["exams", "পরীক্ষা"], ["calendar", "ক্যালেন্ডার"], ["target", "আমার টার্গেট"],
+    ["chart", "🎓 ভর্তি চার্ট"], ["checker", "GPA চেকার"], ["dashboard", "ড্যাশবোর্ড"], ["exams", "পরীক্ষা"], ["calendar", "ক্যালেন্ডার"], ["target", "আমার টার্গেট"],
   ] as const;
   const admNeedle = searchQuery.trim().toLowerCase();
   const admHit = (text: string) => !admNeedle || text.toLowerCase().includes(admNeedle);
@@ -10647,7 +10649,9 @@ function AdmissionPage({ token, user, goPractice, openInstitution, onExamName, o
         </section>
       )}
 
-      {data.isPending ? <p className="py-16 text-center text-[var(--dim)]">অ্যাডমিশন লোড হচ্ছে…</p>
+      {tab === "chart" ? <AdmissionChart token={token} />
+        : tab === "checker" ? <GpaChecker token={token} />
+        : data.isPending ? <p className="py-16 text-center text-[var(--dim)]">অ্যাডমিশন লোড হচ্ছে…</p>
         : data.isError ? <p role="alert" className="py-16 text-center text-red-300">{errMsg(data.error)}</p>
         : d && tab === "dashboard" ? (
           <div className="mt-5 grid items-start gap-4 xl:grid-cols-[1fr_340px]">

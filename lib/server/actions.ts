@@ -7,9 +7,12 @@ import { RAJSHAHI_CHEM_2025 } from "./rajshahiChem2025";
 import { CUMILLA_CHEM_2025 } from "./cumillaChem2025";
 import { JASHORE_CHEM_2025 } from "./jashoreChem2025";
 import { BIOLOGY_CH1, BIOLOGY_CH1_NOTE } from "./biologyCh1";
+import { BIOLOGY_CH2, BIOLOGY_CH2_NOTE } from "./biologyCh2";
+import { BIOLOGY_CH3, BIOLOGY_CH3_NOTE } from "./biologyCh3";
 import { extraActions } from "./extra";
 import { bookActions } from "./books";
 import { noteActions } from "./notes";
+import { admissionActions } from "./admission";
 import { resolveSessionUser, insertSession } from "./store";
 
 const TRACKS = ["Class 6-8", "SSC", "HSC", "Admission", "English Medium", "BCS & Jobs"] as const;
@@ -171,6 +174,8 @@ async function ensureSeed(ctx: Ctx) {
   await ensureAdmin(ctx);
   if (seedDone) return;
   await ensureBiologyCh1(ctx);
+  await ensureBiologyCh2(ctx);
+  await ensureBiologyCh3(ctx);
   const db = ctx.db<typeof schema>();
   // Master flag: once the full seed bundle has run, every cold start is a
   // single indexed flag lookup instead of dozens of seed scans (this was
@@ -488,6 +493,94 @@ async function ensureBiologyCh1(ctx: Ctx) {
   }
   await db.insert(schema.appSettings).values({
     key: "biology_ch1_v1",
+    value: JSON.stringify({ inserted: fresh.length, at: new Date().toISOString() }),
+  });
+}
+
+// Biology 1st Ch2: 50 book-line MCQs + published short-technique note, once.
+// Runs before the seed_bundle_v4 master gate (own flag + atomic claim).
+async function ensureBiologyCh2(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const flag = await db.select().from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "biology_ch2_v1")).limit(1);
+  if (flag.length) return;
+  const claimed = await db.insert(schema.appSettings)
+    .values({ key: "biology_ch2_v1_claim", value: new Date().toISOString() })
+    .onConflictDoNothing().returning();
+  if (!claimed.length) return;
+  const existingTexts = new Set(
+    (await db.select().from(schema.questions)).map((q) => q.text.trim().toLowerCase()));
+  const fresh = BIOLOGY_CH2.filter((q) => !existingTexts.has(q.text.trim().toLowerCase()));
+  if (fresh.length) {
+    await db.insert(schema.questions).values(fresh.map((q) => ({
+      text: q.text, options: JSON.stringify(q.options), correctIndex: q.correctIndex,
+      explanation: q.explanation, videoId: null,
+      sources: JSON.stringify([q.source]),
+      exerciseType: "direct", author: "", subject: "জীববিজ্ঞান", paper: "১ম পত্র",
+      chapter: q.chapter, topic: q.topic, subtopic: q.subtopic,
+      tags: JSON.stringify([q.topic, q.subtopic, ...q.targets].filter(Boolean)),
+      year: null, difficulty: q.difficulty, track: "HSC",
+      stimulus: "", qtype: "mcq", parts: "[]", isSample: 0,
+      bookId: 0, bookPage: q.bookPage, bookQuote: q.bookQuote,
+    })));
+  }
+  const notes = await db.select().from(schema.learningNotes);
+  if (!notes.some((n: any) => n.title === BIOLOGY_CH2_NOTE.title)) {
+    await db.insert(schema.learningNotes).values({
+      title: BIOLOGY_CH2_NOTE.title, subject: "জীববিজ্ঞান", track: "HSC",
+      chapter: "কোষ বিভাজন", topic: "", subtopic: "",
+      targets: JSON.stringify(["একাডেমিক", "মেডিকেল", "বিশ্ববিদ্যালয়"]),
+      body: BIOLOGY_CH2_NOTE.body, videoUrl: "", bookId: 0, bookPage: 0,
+      practiceSubject: "জীববিজ্ঞান", practiceChapter: "কোষ বিভাজন", practiceTopic: "",
+      examLabel: "অধ্যায় পরীক্ষা", published: 1, createdAt: Date.now(),
+    });
+  }
+  await db.insert(schema.appSettings).values({
+    key: "biology_ch2_v1",
+    value: JSON.stringify({ inserted: fresh.length, at: new Date().toISOString() }),
+  });
+}
+
+// Biology 1st Ch3: 50 book-line MCQs + published short-technique note, once.
+// Runs before the seed_bundle_v4 master gate (own flag + atomic claim).
+async function ensureBiologyCh3(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const flag = await db.select().from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "biology_ch3_v1")).limit(1);
+  if (flag.length) return;
+  const claimed = await db.insert(schema.appSettings)
+    .values({ key: "biology_ch3_v1_claim", value: new Date().toISOString() })
+    .onConflictDoNothing().returning();
+  if (!claimed.length) return;
+  const existingTexts = new Set(
+    (await db.select().from(schema.questions)).map((q) => q.text.trim().toLowerCase()));
+  const fresh = BIOLOGY_CH3.filter((q) => !existingTexts.has(q.text.trim().toLowerCase()));
+  if (fresh.length) {
+    await db.insert(schema.questions).values(fresh.map((q) => ({
+      text: q.text, options: JSON.stringify(q.options), correctIndex: q.correctIndex,
+      explanation: q.explanation, videoId: null,
+      sources: JSON.stringify([q.source]),
+      exerciseType: "direct", author: "", subject: "জীববিজ্ঞান", paper: "১ম পত্র",
+      chapter: q.chapter, topic: q.topic, subtopic: q.subtopic,
+      tags: JSON.stringify([q.topic, q.subtopic, ...q.targets].filter(Boolean)),
+      year: null, difficulty: q.difficulty, track: "HSC",
+      stimulus: "", qtype: "mcq", parts: "[]", isSample: 0,
+      bookId: 0, bookPage: q.bookPage, bookQuote: q.bookQuote,
+    })));
+  }
+  const notes = await db.select().from(schema.learningNotes);
+  if (!notes.some((n: any) => n.title === BIOLOGY_CH3_NOTE.title)) {
+    await db.insert(schema.learningNotes).values({
+      title: BIOLOGY_CH3_NOTE.title, subject: "জীববিজ্ঞান", track: "HSC",
+      chapter: "কোষ রসায়ন", topic: "", subtopic: "",
+      targets: JSON.stringify(["একাডেমিক", "মেডিকেল", "বিশ্ববিদ্যালয়"]),
+      body: BIOLOGY_CH3_NOTE.body, videoUrl: "", bookId: 0, bookPage: 0,
+      practiceSubject: "জীববিজ্ঞান", practiceChapter: "কোষ রসায়ন", practiceTopic: "",
+      examLabel: "অধ্যায় পরীক্ষা", published: 1, createdAt: Date.now(),
+    });
+  }
+  await db.insert(schema.appSettings).values({
+    key: "biology_ch3_v1",
     value: JSON.stringify({ inserted: fresh.length, at: new Date().toISOString() }),
   });
 }
@@ -8716,4 +8809,5 @@ export const Actions = {
   ...extraActions,
   ...bookActions,
   ...noteActions,
+  ...admissionActions,
 } satisfies ActionsModule;
