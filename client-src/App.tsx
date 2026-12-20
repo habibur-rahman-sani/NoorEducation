@@ -18,6 +18,7 @@ LandingPage, LegalPage, PremiumPage, ProfileAvatar, SettingsPage, SupportPage, u
 import { DiscussionPage, HistoryFull, MockWizard, QuickFlow } from "./extra2";
 import defaultLogo from "./logo";
 import { BooksPage, BookReader, AdminBooks, type Book } from "./books";
+import { NotesPage, AdminNotes, type LearningNote } from "./notes";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) });
 
@@ -107,6 +108,13 @@ function BookQuoteBlock({ q }: { q: any }) {
         📖 বই থেকে{q.bookPage ? ` · পৃষ্ঠা ${bn(q.bookPage)}` : ""}
       </figcaption>
       <blockquote className="mt-1.5 whitespace-pre-wrap leading-relaxed text-[var(--text)]/90">{q.bookQuote}</blockquote>
+      {Array.isArray(q.tags) && q.tags.some((t: string) => ["একাডেমিক", "মেডিকেল", "বিশ্ববিদ্যালয়", "ইঞ্জিনিয়ারিং"].includes(t)) ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {q.tags.filter((t: string) => ["একাডেমিক", "মেডিকেল", "বিশ্ববিদ্যালয়", "ইঞ্জিনিয়ারিং"].includes(t)).map((t: string) => (
+            <span key={t} className="rounded-full bg-[var(--accent)]/15 px-2.5 py-0.5 text-xs font-bold text-[var(--accent)]">{t}</span>
+          ))}
+        </div>
+      ) : null}
       {q.bookId ? (
         <button type="button"
           onClick={() => window.dispatchEvent(new CustomEvent("noor-open-book", {
@@ -128,7 +136,7 @@ type View =
   | "ai" | "history" | "leaderboard" | "progress" | "premium"
   | "friends" | "activities" | "battles" | "revision" | "subjectProgress" | "studentProfile"
   | "mistakes" | "examMistakes" | "saved" | "profile" | "admin" | "soon" | "support"
-  | "discussion" | "settings" | "blog" | "legal" | "books" | "bookReader";
+  | "discussion" | "settings" | "blog" | "legal" | "books" | "bookReader" | "notes";
 
 type VideoPageKey = "home" | "subs" | "library" | "history" | "watchLater" | "liked" | "playlists" | "study";
 interface Filters { track: string; subject: string; chapter: string; topic: string; subtopic: string; source: string; exerciseType: string; author: string; year: number | null; difficulty: string; search: string }
@@ -253,7 +261,7 @@ const PAGE_TITLES: Partial<Record<View, string>> = {
   friends: "বন্ধু", activities: "কার্যকলাপ", battles: "1v1 ব্যাটল", revision: "স্মার্ট রিভিশন",
   subjectProgress: "বিষয় রিপোর্ট", studentProfile: "ছাত্র প্রোফাইল",
   examMistakes: "ভুলের খাতা", saved: "সেভ করা প্রশ্ন", profile: "প্রোফাইল", admin: "অ্যাডমিন প্যানেল",
-  support: "সাপোর্ট ও সাহায্য", discussion: "ডিসকাশন", settings: "সেটিংস", blog: "ব্লগ", legal: "তথ্য", books: "বই", bookReader: "বই পড়া",
+  support: "সাপোর্ট ও সাহায্য", discussion: "ডিসকাশন", settings: "সেটিংস", blog: "ব্লগ", legal: "তথ্য", books: "বই", bookReader: "বই পড়া", notes: "নোট",
 };
 
 export function App() {
@@ -565,10 +573,17 @@ export function App() {
     window.addEventListener("noor-open-video", onOpenVideo);
     window.addEventListener("noor-open-explanation", onOpenExplanation);
     window.addEventListener("noor-open-book", onOpenBook);
+    const onOpenNotes = (ev: Event) => {
+      const d = (ev as CustomEvent<{ subject?: string; chapter?: string }>).detail ?? {};
+      try { localStorage.setItem("noor_notes_filter", JSON.stringify(d)); } catch { /* ignore */ }
+      go("notes");
+    };
+    window.addEventListener("noor-open-notes", onOpenNotes);
     return () => {
       window.removeEventListener("noor-open-video", onOpenVideo);
       window.removeEventListener("noor-open-explanation", onOpenExplanation);
       window.removeEventListener("noor-open-book", onOpenBook);
+      window.removeEventListener("noor-open-notes", onOpenNotes);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, view]);
@@ -880,6 +895,8 @@ export function App() {
         viewNav("exam", "পরীক্ষা", FileText),
         { label: "বই", icon: BookOpen, active: view === "books" || view === "bookReader",
           action: () => go("books") },
+        { label: "নোট", icon: NotebookPen, active: view === "notes",
+          action: () => go("notes") },
         viewNav("admission", "অ্যাডমিশন", GraduationCap),
         viewNav("lessons", "লেসন", MonitorPlay),
         viewNav("ai", "Noor AI", Sparkles),
@@ -1108,6 +1125,12 @@ export function App() {
             <AppSkeleton />
           ) : view === "books" ? (
             <BooksPage token={token} onOpenBook={(b) => { setSelectedBook(b); go("bookReader"); }} />
+          ) : view === "notes" ? (
+            <NotesPage token={token} key={view}
+              initialSubject={(() => { try { return JSON.parse(localStorage.getItem("noor_notes_filter") || "{}").subject || ""; } catch { return ""; } })()}
+              initialChapter={(() => { try { return JSON.parse(localStorage.getItem("noor_notes_filter") || "{}").chapter || ""; } catch { return ""; } })()}
+              onPractice={(n: LearningNote) => goPractice({ track: n.track, subject: n.practiceSubject || n.subject, chapter: n.practiceChapter || n.chapter, topic: n.practiceTopic || n.topic, subtopic: n.subtopic }, `${n.title} — প্র্যাকটিস`)}
+              onExam={(_n: LearningNote) => go("exam")} />
           ) : view === "bookReader" && selectedBook ? (
             <BookReader token={token} book={selectedBook} onBack={goBack} onRequireLogin={() => setView("login")} />
           ) : view === "blog" ? (
@@ -1366,6 +1389,12 @@ export function App() {
               openStreak={() => setStreakOpen(true)} openProfile={openProfile} openVideoClass={openVideoClass} />
           ) : view === "books" ? (
             <BooksPage token={token} onOpenBook={(b) => { setSelectedBook(b); go("bookReader"); }} />
+          ) : view === "notes" ? (
+            <NotesPage token={token} key={view}
+              initialSubject={(() => { try { return JSON.parse(localStorage.getItem("noor_notes_filter") || "{}").subject || ""; } catch { return ""; } })()}
+              initialChapter={(() => { try { return JSON.parse(localStorage.getItem("noor_notes_filter") || "{}").chapter || ""; } catch { return ""; } })()}
+              onPractice={(n: LearningNote) => goPractice({ track: n.track, subject: n.practiceSubject || n.subject, chapter: n.practiceChapter || n.chapter, topic: n.practiceTopic || n.topic, subtopic: n.subtopic }, `${n.title} — প্র্যাকটিস`)}
+              onExam={(_n: LearningNote) => go("exam")} />
           ) : view === "bookReader" && selectedBook ? (
             <BookReader token={token} book={selectedBook} onBack={goBack} onRequireLogin={() => setView("login")} />
           ) : view === "qbank" ? (
@@ -7168,7 +7197,7 @@ function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: 
   const tabs = [
     ["overview", "সারসংক্ষেপ"], ["branding", "ব্র্যান্ডিং ও চ্যানেল 🎨"], ["control", "নিয়ন্ত্রণ কেন্দ্র"], ["questions", "সব প্রশ্ন"], ["add", form.id ? "প্রশ্ন এডিট" : "প্রশ্ন যোগ"],
     ["qdb", "PDF → JSON প্রশ্ন আপলোড"], ["bulk", "বাল্ক ইমপোর্ট (টেক্সট)"], ["studio", "Noor Studio 🎬"], ["exams", "পরীক্ষা ব্যবস্থাপনা"],
-    ["lessons", "লেসন ব্যবস্থাপনা"], ["books", "বই ব্যবস্থাপনা 📚"], ["explanation", "ব্যাখ্যা ভিডিও"],
+    ["lessons", "লেসন ব্যবস্থাপনা"], ["books", "বই ব্যবস্থাপনা 📚"], ["notes", "নোট ব্যবস্থাপনা 📝"], ["explanation", "ব্যাখ্যা ভিডিও"],
     ["admission", "অ্যাডমিশন ক্যালেন্ডার"], ["groups", "মডেল গ্রুপ"],
     ["game", "গেমিফিকেশন ও অ্যানালিটিক্স"],
     ["content", "কনটেন্ট (ব্লগ/FAQ/পেজ)"],
@@ -7212,6 +7241,7 @@ function AdminPanel({ token, searchQuery = "" }: { token: string; searchQuery?: 
           {tab === "control" && <AdminControl token={token} />}
           {tab === "studio" && <AdminStudio token={token} />}
           {tab === "books" && (<><AdminBookTaxonomy token={token} /><AdminBooks token={token} /></>)}
+          {tab === "notes" && <AdminNotes token={token} />}
           {tab === "exams" && <AdminExams token={token} questions={d.questions} />}
           {tab === "game" && <AdminGamification token={token} />}
           {tab === "content" && <div className="mt-4"><AdminContent token={token} /></div>}

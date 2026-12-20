@@ -597,6 +597,7 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
   const [pageInput, setPageInput] = useState("1");
   const [mode, setMode] = useState<"page" | "scroll">("page");
   const [zoom, setZoom] = useState(1);
+  const [fitMode, setFitMode] = useState<"width" | "page">("width");
   const [tool, setTool] = useState<Tool>("read");
   const [color, setColor] = useState("#facc15");
   const [width, setWidth] = useState(3.5);
@@ -1170,11 +1171,13 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
 
   // Page fills the available screen in page mode; scroll mode uses the
   // full column width (capped for readability on very wide screens).
-  const availW = Math.max(280, (box.w || 820) - 16);
-  const availH = Math.max(320, (box.h || 1100) - 16);
-  const fitW = mode === "page"
+  const availW = Math.max(280, (box.w || 820) - 8);
+  // Fit-page reserves room for the floating bars so the whole page
+  // (top AND bottom, incl. highlights) is visible without clipping.
+  const availH = Math.max(320, (box.h || 1100) - 118);
+  const fitW = mode === "page" && fitMode === "page"
     ? Math.min(availW, availH / pageRatio)
-    : Math.min(availW, 980);
+    : Math.min(availW, 1180);
   const pageWidth = Math.max(260, Math.round(fitW * zoom));
   const strokeWidth = tool === "highlight" ? Math.max(12, width * 4) : width;
 
@@ -1207,7 +1210,7 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
           <button key={c} type="button" aria-label={`রঙ ${c}`} aria-pressed={color === c}
             title="রঙ"
             onClick={() => { if (!token) { requireLoginForTools(); return; } setColor(c); showChrome(); }}
-            className={`h-6 w-6 shrink-0 rounded-full border-2 transition ${
+            className={`h-5 w-5 shrink-0 rounded-full border-2 transition ${
               color === c ? "scale-110 border-[var(--accent)]" : "border-black/25 hover:scale-105"}`}
             style={{ background: c }} />
         ))}
@@ -1218,7 +1221,7 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
           <button key={w.value} type="button" aria-label={`${w.label} দাগ`} aria-pressed={width === w.value}
             title={`${w.label} দাগ`}
             onClick={() => { if (!token) { requireLoginForTools(); return; } setWidth(w.value); showChrome(); }}
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
               width === w.value ? "bg-[var(--accent)]/20 ring-1 ring-[var(--accent)]" : "hover:bg-[var(--surface2)]"}`}>
             <span className="rounded-full bg-[var(--text)]"
               style={{ width: w.dot, height: w.dot }} aria-hidden />
@@ -1232,13 +1235,13 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
       <span className={vertical ? "my-1 h-px w-6 bg-[var(--border)]" : "mx-1 h-6 w-px bg-[var(--border)]"} aria-hidden />
       <button type="button" onClick={() => { undo(); showChrome(); }} title="শেষ দাগ ফিরিয়ে নিন"
         aria-label="শেষ দাগ ফিরিয়ে নিন"
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)]">
-        <Undo2 size={17} />
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)]">
+        <Undo2 size={15} />
       </button>
       <button type="button" onClick={() => { clearPage(); showChrome(); }} title="এই পৃষ্ঠা পরিষ্কার করুন"
         aria-label="এই পৃষ্ঠা পরিষ্কার করুন"
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)]">
-        <Trash2 size={17} />
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)]">
+        <Trash2 size={15} />
       </button>
     </>
   );
@@ -1281,7 +1284,7 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
             </p>
           </div>
         ) : mode === "page" ? (
-          <div className="flex min-h-full min-w-full p-2"
+          <div className={`flex min-h-full min-w-full ${fitMode === "width" ? "px-1 pb-16 pt-14" : "p-1 pt-14"}`}
             onTouchStart={(e) => {
               const t = e.touches[0];
               (e.currentTarget as any)._swipe = t
@@ -1304,7 +1307,7 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
             <div className="m-auto">{renderPage(page, true)}</div>
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-4 px-2 pb-28 pt-[76px]">
+          <div className="flex flex-col items-center gap-3 px-1 pb-16 pt-14">
             {Array.from({ length: numPages }, (_, i) => i + 1).map((p) => (
               <div key={p} data-page={p}
                 ref={(el) => { if (el) pageRefs.current.set(p, el); else pageRefs.current.delete(p); }}
@@ -1321,14 +1324,14 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
 
       {/* Floating slim top toolbar (auto-hides). */}
       <header {...chromeProps}
-        className={`absolute inset-x-2 top-2 z-30 mx-auto flex max-w-5xl items-center gap-1.5 rounded-full border border-black/20 bg-[var(--surface)]/92 py-1.5 pl-1.5 pr-2 shadow-2xl backdrop-blur-md sm:top-3 ${chromeCls("-translate-y-[140%]")}`}>
+        className={`absolute inset-x-2 top-1.5 z-30 mx-auto flex max-w-3xl items-center gap-1 rounded-full border border-black/20 bg-[var(--surface)]/92 py-1 pl-1 pr-1.5 shadow-xl backdrop-blur-md ${chromeCls("-translate-y-[140%]")}`}>
         <button type="button" onClick={onBack} aria-label="বইয়ের তালিকায় ফিরুন"
-          className="flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--surface2)] py-2 pl-2 pr-3 text-sm font-bold hover:bg-[var(--border)]">
-          <ChevronLeft size={17} /> বই
+          className="flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--surface2)] py-1.5 pl-1.5 pr-2.5 text-[13px] font-bold hover:bg-[var(--border)]">
+          <ChevronLeft size={15} /> বই
         </button>
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate text-sm font-bold sm:text-base">{book.title}</p>
-          <p className="truncate text-xs text-[var(--dim)]">
+          <p className="truncate text-[13px] font-bold">{book.title}</p>
+          <p className="truncate text-[11px] leading-tight text-[var(--dim)]">
             {breadcrumb(bookTax)}{book.classLabel ? ` · ${book.classLabel}` : ""}
           </p>
         </div>
@@ -1348,16 +1351,16 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
         <button type="button" aria-label="পৃষ্ঠার ছবি (থাম্বনেইল)" aria-pressed={panel === "thumbs"}
           title="পৃষ্ঠাসমূহ"
           onClick={() => { setPanel((p) => (p === "thumbs" ? "none" : "thumbs")); showChrome(); }}
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
             panel === "thumbs" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "hover:bg-[var(--surface2)]"}`}>
-          <LayoutGrid size={18} />
+          <LayoutGrid size={16} />
         </button>
         <button type="button" aria-label="আমার নোট ও দাগ" aria-pressed={panel === "notes"}
           title="আমার নোট ও দাগ"
           onClick={() => { setPanel((p) => (p === "notes" ? "none" : "notes")); showChrome(); }}
-          className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+          className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
             panel === "notes" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "hover:bg-[var(--surface2)]"}`}>
-          <NotebookText size={18} />
+          <NotebookText size={16} />
           {annotations.length > 0 && (
             <span className={`absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold ${
               failedCount > 0 ? "bg-red-500 text-white" : "bg-[var(--accent)] text-[var(--on-accent)]"}`}>
@@ -1365,11 +1368,18 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
             </span>
           )}
         </button>
+        <button type="button" title="এই অধ্যায়ের নোট"
+          onClick={() => window.dispatchEvent(new CustomEvent("noor-open-notes", {
+            detail: { subject: book.subject, chapter: bookTax.chapter },
+          }))}
+          className="hidden shrink-0 items-center gap-1 rounded-full bg-[var(--surface2)] px-2.5 py-1.5 text-[11px] font-bold hover:bg-[var(--border)] sm:flex">
+          <NotebookPen size={13} /> নোট
+        </button>
         <div className="flex shrink-0 overflow-hidden rounded-full bg-[var(--surface2)]"
           role="group" aria-label="পড়ার ধরন">
           <button type="button" aria-pressed={mode === "page"}
             onClick={() => { setMode("page"); showChrome(); }}
-            className={`px-3 py-2 text-sm font-semibold ${mode === "page" ? "bg-[var(--accent)] text-[var(--on-accent)]" : ""}`}>
+            className={`px-2.5 py-1 text-xs font-semibold ${mode === "page" ? "bg-[var(--accent)] text-[var(--on-accent)]" : ""}`}>
             পেজ
           </button>
           <button type="button" aria-pressed={mode === "scroll"}
@@ -1379,7 +1389,7 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
               setMode("scroll");
               showChrome();
             }}
-            className={`px-3 py-2 text-sm font-semibold ${mode === "scroll" ? "bg-[var(--accent)] text-[var(--on-accent)]" : ""}`}>
+            className={`px-2.5 py-1 text-xs font-semibold ${mode === "scroll" ? "bg-[var(--accent)] text-[var(--on-accent)]" : ""}`}>
             স্ক্রল
           </button>
         </div>
@@ -1404,14 +1414,14 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
 
       {/* Desktop: floating tool rail on the side. */}
       <div {...chromeProps} aria-label="দাগানোর সরঞ্জাম"
-        className={`absolute right-3 top-1/2 z-30 hidden max-h-[92dvh] -translate-y-1/2 flex-col items-center gap-1 overflow-y-auto rounded-full border border-black/20 bg-[var(--surface)]/92 px-1.5 py-2.5 shadow-2xl backdrop-blur-md md:flex ${chromeCls("translate-x-[160%]")}`}
+        className={`absolute right-2 top-1/2 z-30 hidden max-h-[92dvh] -translate-y-1/2 flex-col items-center gap-0.5 overflow-y-auto rounded-full border border-black/20 bg-[var(--surface)]/92 px-1 py-1.5 shadow-xl backdrop-blur-md md:flex ${chromeCls("translate-x-[160%]")}`}
         style={{ transform: chrome ? "translateY(-50%)" : "translate(160%, -50%)" }}>
         {toolDefs.map(({ t, label, Icon }) => (
           <button key={t} type="button" onClick={() => pickTool(t)} aria-pressed={tool === t}
             aria-label={label} title={label}
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition ${
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
               tool === t ? "bg-[var(--accent)] text-[var(--on-accent)]" : "hover:bg-[var(--surface2)]"}`}>
-            <Icon size={19} />
+            <Icon size={16} />
           </button>
         ))}
         {colorsAndWidths(true)}
@@ -1420,13 +1430,13 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
 
       {/* Mobile: floating tool dock above the page bar. */}
       <div {...chromeProps} aria-label="দাগানোর সরঞ্জাম"
-        className={`absolute bottom-[76px] left-1/2 z-30 max-w-[calc(100%-16px)] -translate-x-1/2 rounded-full border border-black/20 bg-[var(--surface)]/92 shadow-2xl backdrop-blur-md md:hidden ${chromeCls("translate-y-[180%]")}`}
+        className={`absolute bottom-[62px] left-1/2 z-30 max-w-[calc(100%-16px)] -translate-x-1/2 rounded-full border border-black/20 bg-[var(--surface)]/92 shadow-2xl backdrop-blur-md md:hidden ${chromeCls("translate-y-[180%]")}`}
         style={{ transform: chrome ? "translateX(-50%)" : "translate(-50%, 180%)" }}>
-        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto px-2 py-1.5">
+        <div className="no-scrollbar flex items-center gap-0.5 overflow-x-auto px-1.5 py-1">
           {toolDefs.map(({ t, label, Icon }) => (
             <button key={t} type="button" onClick={() => pickTool(t)} aria-pressed={tool === t}
               aria-label={label} title={label}
-              className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold ${
+              className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold ${
                 tool === t ? "bg-[var(--accent)] text-[var(--on-accent)]" : "hover:bg-[var(--surface2)]"}`}>
               <Icon size={16} /> {label}
             </button>
@@ -1438,12 +1448,12 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
 
       {/* Floating bottom page bar: prev / slider / jump / next / zoom. */}
       <footer {...chromeProps}
-        className={`absolute inset-x-2 bottom-2 z-30 mx-auto max-w-3xl rounded-full border border-black/20 bg-[var(--surface)]/92 px-2 py-1.5 shadow-2xl backdrop-blur-md sm:bottom-3 ${chromeCls("translate-y-[160%]")}`}>
+        className={`absolute inset-x-2 bottom-1.5 z-30 mx-auto max-w-2xl rounded-full border border-black/20 bg-[var(--surface)]/92 px-1.5 py-1 shadow-xl backdrop-blur-md ${chromeCls("translate-y-[160%]")}`}>
         <div className="flex items-center gap-1.5">
           <button type="button" onClick={() => jumpTo(page - 1)} disabled={page <= 1}
             aria-label="আগের পৃষ্ঠা"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)] disabled:opacity-40">
-            <ChevronLeft size={19} />
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)] disabled:opacity-40">
+            <ChevronLeft size={17} />
           </button>
           <input type="range" min={1} max={Math.max(1, numPages)} value={page}
             aria-label="পৃষ্ঠায় টেনে যান"
@@ -1464,29 +1474,36 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
                 if (Number.isFinite(v) && v > 0 && v !== page) jumpTo(v);
                 else setPageInput(String(page));
               }}
-              className="w-14 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-1.5 py-1.5 text-center" />
+              className="w-11 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-1 py-1 text-center text-[13px]" />
             <span className="text-[var(--dim)]">/ {bn(numPages || "…")}</span>
           </form>
           <button type="button" onClick={() => jumpTo(page + 1)}
             disabled={numPages > 0 && page >= numPages} aria-label="পরের পৃষ্ঠা"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)] disabled:opacity-40">
-            <ChevronRight size={19} />
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)] disabled:opacity-40">
+            <ChevronRight size={17} />
           </button>
           <span className="mx-0.5 hidden h-6 w-px bg-[var(--border)] sm:block" aria-hidden />
           <button type="button" aria-label="ছোট করুন" title="ছোট করুন"
             onClick={() => { setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(2))); showChrome(); }}
-            className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)] sm:flex">
-            <ZoomOut size={17} />
+            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)] sm:flex">
+            <ZoomOut size={15} />
           </button>
           <button type="button" onClick={() => { setZoom(1); showChrome(); }}
             aria-label="পর্দায় ফিট করুন" title="পর্দায় ফিট করুন"
-            className="hidden shrink-0 rounded-full px-2 py-2 text-xs font-bold hover:bg-[var(--surface2)] sm:block">
+            className="hidden shrink-0 rounded-full px-1.5 py-1.5 text-[11px] font-bold hover:bg-[var(--surface2)] sm:block">
             {bn(Math.round(zoom * 100))}%
+          </button>
+          <button type="button" aria-pressed={fitMode === "page"}
+            onClick={() => { setFitMode((m) => (m === "width" ? "page" : "width")); setZoom(1); scrollRef.current?.scrollTo({ top: 0 }); showChrome(); }}
+            aria-label={fitMode === "width" ? "পুরো পৃষ্ঠা একবারে দেখুন" : "প্রস্থ বড় করে পড়ুন"}
+            title={fitMode === "width" ? "পুরো পৃষ্ঠা ফিট" : "প্রস্থে ফিট"}
+            className={`shrink-0 rounded-full px-2.5 py-1.5 text-[11px] font-bold ${fitMode === "page" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--surface2)] hover:bg-[var(--border)]"}`}>
+            {fitMode === "width" ? "পৃষ্ঠা ফিট" : "প্রস্থ ফিট"}
           </button>
           <button type="button" aria-label="বড় করুন" title="বড় করুন"
             onClick={() => { setZoom((z) => Math.min(3, +(z + 0.2).toFixed(2))); showChrome(); }}
-            className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)] sm:flex">
-            <ZoomIn size={17} />
+            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface2)] sm:flex">
+            <ZoomIn size={15} />
           </button>
         </div>
       </footer>
@@ -1535,11 +1552,31 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
         </div>
       )}
 
+      {/* Small edge toggles: panels stay hidden until asked (or edge hover). */}
+      {panel === "none" && (
+        <>
+          <div aria-hidden className="absolute bottom-0 left-0 top-0 z-20 hidden w-2.5 md:block"
+            onMouseEnter={() => { if (window.matchMedia("(pointer:fine)").matches) setPanel("thumbs"); }} />
+          <div aria-hidden className="absolute bottom-0 right-0 top-0 z-20 hidden w-2.5 md:block"
+            onMouseEnter={() => { if (window.matchMedia("(pointer:fine)").matches) setPanel("notes"); }} />
+          <button type="button" aria-label="পৃষ্ঠাসমূহ খুলুন" title="পৃষ্ঠাসমূহ"
+            onClick={() => { setPanel("thumbs"); showChrome(); }}
+            className="absolute left-0 top-1/2 z-30 flex h-14 w-6 -translate-y-1/2 items-center justify-center rounded-r-full bg-[var(--surface)]/85 shadow-lg backdrop-blur-md transition hover:w-8 hover:bg-[var(--surface)]">
+            <LayoutGrid size={13} />
+          </button>
+          <button type="button" aria-label="আমার নোট ও দাগ খুলুন" title="আমার নোট ও দাগ"
+            onClick={() => { setPanel("notes"); showChrome(); }}
+            className="absolute right-0 top-1/2 z-30 flex h-14 w-6 -translate-y-1/2 items-center justify-center rounded-l-full bg-[var(--surface)]/85 shadow-lg backdrop-blur-md transition hover:w-8 hover:bg-[var(--surface)]">
+            <NotebookText size={13} />
+          </button>
+        </>
+      )}
+
       {/* Thumbnail panel (left). */}
       {panel === "thumbs" && (
         <aside aria-label="পৃষ্ঠাসমূহ"
-          className="absolute bottom-0 left-0 top-0 z-40 flex w-[312px] max-w-[86vw] flex-col bg-[var(--surface)] shadow-2xl">
-          <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3 pt-safe">
+          className="absolute bottom-0 left-0 top-0 z-40 flex w-[228px] max-w-[86vw] flex-col bg-[var(--surface)] shadow-2xl max-md:inset-x-0 max-md:top-auto max-md:h-[62dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-3xl">
+          <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 pt-safe">
             <PanelLeft size={18} aria-hidden />
             <h3 className="font-bold">পৃষ্ঠাসমূহ</h3>
             <span className="text-sm text-[var(--dim)]">
@@ -1550,7 +1587,7 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
               <X size={17} />
             </button>
           </div>
-          <div className="grid flex-1 grid-cols-3 content-start gap-3 overflow-y-auto p-3">
+          <div className="grid flex-1 grid-cols-3 content-start gap-2 overflow-y-auto p-2">
             {Array.from({ length: numPages }, (_, i) => i + 1).map((p) => (
               <div key={p}
                 ref={(el) => { if (el) thumbRefs.current.set(p, el); else thumbRefs.current.delete(p); }}>
@@ -1572,8 +1609,8 @@ export function BookReader({ token, book, onBack, onRequireLogin }: {
       {/* Notes & highlights panel (right). */}
       {panel === "notes" && (
         <aside aria-label="আমার নোট ও দাগ"
-          className="absolute bottom-0 right-0 top-0 z-40 flex w-[344px] max-w-[88vw] flex-col bg-[var(--surface)] shadow-2xl">
-          <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3 pt-safe">
+          className="absolute bottom-0 right-0 top-0 z-40 flex w-[264px] max-w-[88vw] flex-col bg-[var(--surface)] shadow-2xl max-md:inset-x-0 max-md:top-auto max-md:h-[62dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-3xl">
+          <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 pt-safe">
             <NotebookText size={18} aria-hidden />
             <h3 className="font-bold">আমার নোট ও দাগ</h3>
             <span className="text-sm text-[var(--dim)]">{bn(annotations.length)}টি</span>
