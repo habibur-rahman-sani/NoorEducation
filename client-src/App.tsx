@@ -933,6 +933,17 @@ export function App() {
     + (game.data?.notifications.battleInvites ?? 0);
   const notifCount = (notifQ.data ? notifQ.data.unseen : legacyNotifCount) + videoNotifCount;
   const isHome = view === "dashboard" || view === "video";
+  // Chorcha-feel study sector: every non-video study view gets the
+  // .study-scope design system (theme.css). Video/home, books/reader,
+  // notes, discussion, AI, admin and auth stay on the base theme.
+  const isStudy = ([
+    "myDashboard", "qbank", "practice", "pool", "subject", "subjectMcq",
+    "setStart", "read", "cq", "exam", "examStart", "examTake", "examResult",
+    "lessons", "lessonChapter", "admission", "institution", "modelGroup",
+    "modelSubgroup", "modelExamList", "history", "leaderboard", "friends",
+    "activities", "battles", "revision", "subjectProgress", "studentProfile",
+    "progress", "mistakes", "examMistakes", "saved", "profile",
+  ] as View[]).includes(view);
   const allChannels = videoCatalogQ.data?.channels ?? [];
   const subscribedChannels = (videoCatalogQ.data?.my.subscriptions ?? [])
     .map((sub) => allChannels.find((c) => c.id === sub.channelId))
@@ -1206,7 +1217,7 @@ export function App() {
             </button>
           </div>
         </header>
-        <div className="flex w-full items-start">
+        <div className={`flex w-full items-start ${isStudy ? "study-scope" : ""}`}>
           {desktopSidebar}
           <main className="min-w-0 flex-1 px-3 pb-24 sm:px-4 md:pb-16">
           {bootstrap.isPending ? (
@@ -1452,12 +1463,13 @@ export function App() {
 
         <div className="flex w-full items-start">
           {desktopSidebar}
-          <main className={isHome ? "min-w-0 flex-1 px-3 pb-24 sm:px-4 md:pb-16" : "mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 pb-24 md:pb-16"}>
+          <main className={isHome ? "min-w-0 flex-1 px-3 pb-24 sm:px-4 md:pb-16" : isStudy ? "mx-auto w-full min-w-0 max-w-[1120px] flex-1 px-4 pb-24 md:pb-16" : "mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 pb-24 md:pb-16"}>
           {bootstrap.data?.site.announcement && (
             <p role="status" className="mt-4 rounded-2xl border border-[var(--accent)]/50 bg-[var(--accent)]/10 px-4 py-3 font-semibold">
               📣 {bootstrap.data.site.announcement}
             </p>
           )}
+          <div key={isStudy ? `study-${view}` : "main"} className={isStudy ? "study-page" : undefined}>
           {view === "dashboard" || view === "video" ? (
             <VideoSector key={`home-${homeNonce}`} token={token} user={user} initialVideoId={videoTarget.id} initialNonce={videoTarget.nonce}
               initialSearch={videoSearch} pageRequest={videoPageRequest}
@@ -1594,6 +1606,7 @@ export function App() {
               goPractice={goPractice} goPremium={() => go("premium")} goView={go}
               openLessonChapter={openLessonChapter} openLessonClass={openLessonClass} />
           )}
+          </div>
           </main>
         </div>
 
@@ -1663,12 +1676,12 @@ export function App() {
 }
 
 function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 ${className}`}>{children}</section>;
+  return <section className={`study-card rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 ${className}`}>{children}</section>;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <div className="study-card rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <p className="text-sm text-[var(--dim)]">{label}</p>
       <p className="mt-1 font-bold">{value}</p>
     </div>
@@ -2826,12 +2839,12 @@ function QuestionCard({ q, token, canRecord, saved, bookMode, indexLabel, showSt
   return (
     <Card>
       {showStimulus && q.stimulus && (
-        <div className="mb-4 rounded-xl bg-[var(--surface2)] p-4 leading-relaxed">
+        <div className="study-stimulus mb-4 rounded-xl bg-[var(--surface2)] p-4 leading-relaxed">
           <p className="mb-1 text-sm font-bold text-[var(--accent)]">উদ্দীপক</p>
           <p>{q.stimulus}</p>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-1.5 text-sm">
+      <div className="study-chips flex flex-wrap items-center gap-1.5 text-sm">
         <span className="rounded-full bg-[var(--surface2)] px-3 py-1 font-semibold">{q.subject}</span>
         {q.paper && <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 font-medium text-violet-300">{q.paper}</span>}
         {q.chapter && <span className="rounded-full bg-[var(--surface2)] px-2.5 py-0.5">{q.chapter}</span>}
@@ -2865,7 +2878,7 @@ function QuestionCard({ q, token, canRecord, saved, bookMode, indexLabel, showSt
           onClose={() => setReportOpen(false)} onDone={() => setReported(true)} />
       )}
 
-      <p className="mt-4 text-xl font-bold leading-relaxed">
+      <p className="study-qtext mt-4 text-xl font-bold leading-relaxed">
         {indexLabel ? <span className="mr-1 text-[var(--dim)]">{indexLabel}.</span> : null}{q.text}
       </p>
 
@@ -2878,7 +2891,7 @@ function QuestionCard({ q, token, canRecord, saved, bookMode, indexLabel, showSt
           return (
             <button key={idx} type="button" onClick={() => pick(idx)} disabled={revealed}
               aria-label={`অপশন ${LETTERS[idx]}: ${opt}`}
-              className={`flex items-center gap-3 rounded-xl border-2 px-4 py-3.5 text-left text-lg font-semibold transition-colors ${cls}`}>
+              className={`study-option flex items-center gap-3 rounded-xl border-2 px-4 py-3.5 text-left text-lg font-semibold transition-colors ${cls}`}>
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface2)] font-bold">{LETTERS[idx]}</span>
               <span>{opt}</span>
               {revealed && idx === q.correctIndex && <span className="ml-auto" aria-hidden>✓</span>}
@@ -2891,7 +2904,7 @@ function QuestionCard({ q, token, canRecord, saved, bookMode, indexLabel, showSt
       {error && <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>}
 
       {revealed && (
-        <div className="mt-4 rounded-xl bg-[var(--surface2)] p-4">
+        <div className="study-explain mt-4 rounded-xl bg-[var(--surface2)] p-4">
           {chosen !== null && (
             <p className={`font-bold ${chosen === q.correctIndex ? "text-green-300" : "text-red-300"}`}>
               {chosen === q.correctIndex
@@ -2958,7 +2971,7 @@ function ModelTestGrid({ onModelTest }: { onModelTest: (name: string) => void })
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
       {MODEL_TESTS.map((m) => (
         <button key={m.name} type="button" onClick={() => onModelTest(m.name)} aria-label={m.name}
-          className="relative min-h-36 overflow-hidden rounded-3xl p-5 text-left shadow-sm transition-transform hover:scale-[1.01]"
+          className="study-tile relative min-h-36 overflow-hidden rounded-3xl p-5 text-left shadow-sm transition-transform hover:scale-[1.01]"
           style={{ background: m.bg, color: m.fg }}>
           <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-bold text-white">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" aria-hidden /> Live
@@ -2990,7 +3003,7 @@ function InstitutionGrid({ token, openInstitution }: { token: string; openInstit
         <button key={inst.name} type="button"
           onClick={() => openInstitution(inst)}
           aria-label={`${inst.name} প্রতিষ্ঠানের প্রশ্ন দেখুন`}
-          className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-sm transition-transform hover:scale-[1.01]"
+          className="study-tile flex min-h-40 flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-sm transition-transform hover:scale-[1.01]"
           style={{ background: inst.bg, color: inst.fg }}>
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-lg font-bold shadow" style={{ color: inst.fg }} aria-hidden>
             {inst.initial}
@@ -3016,7 +3029,7 @@ function SubjectGrid({ token, openSubject }: { token: string; openSubject: (c: S
       {visible.map((c) => (
         <button key={`${c.title}-${c.paper}`} type="button" onClick={() => openSubject(c)}
           aria-label={`${c.title} ${c.paper} প্রশ্নব্যাংক`}
-          className="relative min-h-40 overflow-hidden rounded-3xl p-5 text-left shadow-sm transition-transform hover:scale-[1.01]"
+          className="study-tile relative min-h-40 overflow-hidden rounded-3xl p-5 text-left shadow-sm transition-transform hover:scale-[1.01]"
           style={{ background: c.bg, color: c.fg }}>
           <span className="block text-xl font-bold leading-snug sm:text-2xl">{c.title}</span>
           {c.paper && <span className="mt-1 block text-base opacity-90">{c.paper}</span>}
@@ -3139,7 +3152,7 @@ function SubjectDetail({ card, onBack, go, openRead }: {
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map((c) => (
           <button key={c.label} type="button" onClick={c.action} aria-label={`${title} ${c.label}`}
-            className="relative min-h-44 overflow-hidden rounded-3xl p-5 text-left shadow-sm transition-transform hover:scale-[1.01]"
+            className="study-tile relative min-h-44 overflow-hidden rounded-3xl p-5 text-left shadow-sm transition-transform hover:scale-[1.01]"
             style={{ background: c.bg, color: c.fg }}>
             <span className="block text-2xl font-bold">{c.label}</span>
             <span aria-hidden className="absolute -bottom-3 right-3 text-7xl font-bold opacity-30">{c.glyph}</span>
@@ -3569,14 +3582,14 @@ function CqCard({ q, token, saved, indexLabel, onPremium, bookMode = false }: {
         <ReportDialog token={token} questionId={q.id} questionText={q.stimulus || q.text}
           onClose={() => setReportOpen(false)} onDone={() => setReported(true)} />
       )}
-      <p className="mt-3 text-lg leading-relaxed"><span className="mr-1 font-bold text-[var(--dim)]">{indexLabel}.</span>{q.stimulus || q.text}</p>
+      <p className="study-qtext mt-3 text-lg leading-relaxed"><span className="mr-1 font-bold text-[var(--dim)]">{indexLabel}.</span>{q.stimulus || q.text}</p>
       {error && <p role="alert" className="mt-2 text-sm text-red-300">{error}</p>}
       <div className="mt-4 space-y-4">
         {q.parts.map((part) => (
           <div key={part.label}>
             <p className="font-medium"><span className="mr-1 font-bold">{part.label}.</span>{part.text}</p>
             {bookMode || openPart === part.label ? (
-              <div className="mt-2 rounded-xl bg-[var(--surface2)] p-4">
+              <div className="study-explain mt-2 rounded-xl bg-[var(--surface2)] p-4">
                 <h3 className="text-sm font-bold text-[var(--accent)]">উত্তর / ব্যাখ্যা</h3>
                 <p className="mt-1 leading-relaxed">{part.answer || "উত্তর এখনো যোগ হয়নি — অ্যাডমিন যোগ করবেন।"}</p>
                 <button type="button" onClick={() => setOpenPart("")} className="mt-2 text-sm font-medium text-[var(--accent)]">উত্তর লুকান</button>
@@ -4619,7 +4632,7 @@ function InstitutionPage({ token, user, inst, onBack, goPractice, openPool, onSe
             <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
               {cards.map((c) => (
                 <button key={c.label} type="button" onClick={c.action} aria-label={`${inst.name} স্ট্যান্ডার্ড ${c.label}`}
-                  className="relative min-h-40 overflow-hidden rounded-3xl p-5 text-left shadow-sm transition-transform hover:scale-[1.01]"
+                  className="study-tile relative min-h-40 overflow-hidden rounded-3xl p-5 text-left shadow-sm transition-transform hover:scale-[1.01]"
                   style={{ background: c.bg, color: c.fg }}>
                   <span className="block text-xl font-bold leading-snug sm:text-2xl">{c.label}</span>
                   <span className="mt-1.5 block text-sm opacity-90">{c.sub}</span>
@@ -4735,7 +4748,7 @@ function InstitutionPage({ token, user, inst, onBack, goPractice, openPool, onSe
                 <button key={sc.value} type="button"
                   onClick={() => { setSubjectFilter(sc.value); setStep("sets"); }}
                   aria-label={`${inst.name} স্ট্যান্ডার্ড ${sc.value} সেট`}
-                  className="relative min-h-40 overflow-hidden rounded-3xl p-5 text-left shadow-sm transition-transform hover:scale-[1.01]"
+                  className="study-tile relative min-h-40 overflow-hidden rounded-3xl p-5 text-left shadow-sm transition-transform hover:scale-[1.01]"
                   style={{ background: style.bg, color: style.fg }}>
                   <span className="block text-xl font-bold leading-snug">{sc.value}</span>
                   <span className="mt-1 block text-sm opacity-90">{bn(chapters)}টি অধ্যায়</span>
@@ -5172,7 +5185,7 @@ function ExamTake({ token, attemptId, note, onSubmitted, onExit }: {
               {instant ? " · তাৎক্ষণিক ফলাফল" : ""}
             </p>
           </div>
-          <span className={`flex items-center gap-2 rounded-full px-4 py-2 text-lg font-bold ${remaining != null && remaining <= 60 ? "bg-red-600 text-white" : "bg-[var(--surface2)]"}`}
+          <span className={`study-timer flex items-center gap-2 rounded-full px-4 py-2 text-lg font-bold ${remaining != null && remaining <= 60 ? "bg-red-600 text-white" : "bg-[var(--surface2)]"}`}
             role="timer" aria-label="বাকি সময়">
             <Timer size={20} /> {remaining != null ? fmtClock(remaining) : "…"}
           </span>
@@ -5187,7 +5200,7 @@ function ExamTake({ token, attemptId, note, onSubmitted, onExit }: {
         <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-[var(--surface2)]" aria-hidden>
           <div className="h-full bg-[var(--accent)] transition-all" style={{ width: `${questions.length ? (answered / questions.length) * 100 : 0}%` }} />
         </div>
-        <div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        <div className="study-navigator mt-2.5 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-label="প্রশ্ন নেভিগেটর">
           {questions.map((item, i) => (
             <button key={item.id} type="button" onClick={() => jumpTo(i)}
@@ -5211,7 +5224,7 @@ function ExamTake({ token, attemptId, note, onSubmitted, onExit }: {
             <div key={q.id} id={`exam-q-${qi}`} className="scroll-mt-56">
               <Card>
                 {q.stimulus && (
-                  <div className="mb-4 rounded-xl bg-[var(--surface2)] p-4 leading-relaxed">
+                  <div className="study-stimulus mb-4 rounded-xl bg-[var(--surface2)] p-4 leading-relaxed">
                     <p className="mb-1 font-bold text-[var(--accent)]">উদ্দীপক</p>
                     <p className="text-lg">{q.stimulus}</p>
                   </div>
@@ -5233,7 +5246,7 @@ function ExamTake({ token, attemptId, note, onSubmitted, onExit }: {
                     </button>
                   </span>
                 </div>
-                <p className="mt-3 text-xl font-bold leading-relaxed">
+                <p className="study-qtext mt-3 text-xl font-bold leading-relaxed">
                   <span className="mr-1 text-[var(--dim)]">{bn(qi + 1)}.</span>{q.text}
                 </p>
                 {writtenMode ? (
@@ -5286,7 +5299,7 @@ function ExamTake({ token, attemptId, note, onSubmitted, onExit }: {
                     return (
                       <button key={idx} type="button" onClick={() => pick(qi, idx)} disabled={Boolean(instant && check)}
                         aria-label={`প্রশ্ন ${bn(qi + 1)} অপশন ${LETTERS[idx]}: ${opt}`} aria-pressed={answers[qi] === idx}
-                        className={`flex items-center gap-3 rounded-xl border-2 px-4 py-3.5 text-left text-lg font-semibold transition-colors ${cls}`}>
+                        className={`study-option flex items-center gap-3 rounded-xl border-2 px-4 py-3.5 text-left text-lg font-semibold transition-colors ${cls}`}>
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface2)] font-bold">{LETTERS[idx]}</span>
                         <span>{opt}</span>
                         {check && idx === check.correctIndex && <span className="ml-auto" aria-hidden>✓</span>}
@@ -5309,7 +5322,7 @@ function ExamTake({ token, attemptId, note, onSubmitted, onExit }: {
                   </button>
                 )}
                 {check && (
-                  <div className="mt-4 rounded-xl bg-[var(--surface2)] p-4">
+                  <div className="study-explain mt-4 rounded-xl bg-[var(--surface2)] p-4">
                     <p className={`font-bold ${check.correct ? "text-green-300" : "text-red-300"}`}>
                       {check.correct ? "🎉 সঠিক উত্তর!" : `ভুল হয়েছে। সঠিক উত্তর: ${LETTERS[check.correctIndex]}. ${q.options[check.correctIndex] ?? ""}`}
                     </p>
@@ -5404,7 +5417,7 @@ function ReviewCard({ q, chosenIndex, token, saved, indexLabel }: {
   return (
     <Card>
       {q.stimulus && (
-        <div className="mb-4 rounded-xl bg-[var(--surface2)] p-4 leading-relaxed">
+        <div className="study-stimulus mb-4 rounded-xl bg-[var(--surface2)] p-4 leading-relaxed">
           <p className="mb-1 text-sm font-bold text-[var(--accent)]">উদ্দীপক</p>
           <p>{q.stimulus}</p>
         </div>
@@ -5434,7 +5447,7 @@ function ReviewCard({ q, chosenIndex, token, saved, indexLabel }: {
         <ReportDialog token={token} questionId={q.id} questionText={q.text}
           onClose={() => setReportOpen(false)} onDone={() => setReported(true)} />
       )}
-      <p className="mt-3 text-xl font-bold leading-relaxed">
+      <p className="study-qtext mt-3 text-xl font-bold leading-relaxed">
         <span className="mr-1 text-[var(--dim)]">{indexLabel}.</span>{q.text}
       </p>
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -5443,7 +5456,7 @@ function ReviewCard({ q, chosenIndex, token, saved, indexLabel }: {
           if (idx === q.correctIndex) cls = "border-green-500 bg-green-500/15 text-green-200";
           else if (chosenIndex === idx) cls = "border-red-500 bg-red-500/15 text-red-200";
           return (
-            <div key={idx} className={`flex items-center gap-3 rounded-xl border px-4 py-3 font-medium ${cls}`}>
+            <div key={idx} className={`study-option flex items-center gap-3 rounded-xl border px-4 py-3 font-medium ${cls}`}>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface2)] text-sm font-bold">{LETTERS[idx]}</span>
               <span>{opt}</span>
               {idx === q.correctIndex && <span className="ml-auto text-xs font-bold">সঠিক উত্তর ✓</span>}
@@ -5455,7 +5468,7 @@ function ReviewCard({ q, chosenIndex, token, saved, indexLabel }: {
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>}
       {(q.explanation || q.videoId || (q as any).bookQuote) && (
-        <div className="mt-4 rounded-xl bg-[var(--surface2)] p-4">
+        <div className="study-explain mt-4 rounded-xl bg-[var(--surface2)] p-4">
           <BookQuoteBlock q={q} />
           {q.explanation && (
             <>
@@ -5507,7 +5520,14 @@ function ExamResult({ token, attemptId, go }: { token: string; attemptId: number
           {EXAM_KIND_BN[a.kind] ?? a.kind}
           {a.submittedAt ? ` · ${new Date(a.submittedAt).toLocaleString("bn-BD")}` : ""}
         </p>
-        <p className="mt-4 text-5xl font-bold">{fmtNum(a.score)}<span className="text-2xl text-[var(--dim)]"> / {fmtNum(a.totalMarks)}</span></p>
+        <div className="study-score mx-auto mt-5 flex h-40 w-40 flex-col items-center justify-center rounded-full"
+          style={{ background: `conic-gradient(var(--accent) ${a.totalMarks > 0 ? Math.max(0, Math.min(100, (a.score / a.totalMarks) * 100)) : 0}%, var(--surface2) 0)` }}
+          role="img" aria-label={`স্কোর ${fmtNum(a.score)}, মোট ${fmtNum(a.totalMarks)}`}>
+          <div className="flex h-[8.25rem] w-[8.25rem] flex-col items-center justify-center rounded-full bg-[var(--surface)]">
+            <span className="text-4xl font-bold leading-none">{fmtNum(a.score)}</span>
+            <span className="mt-1 text-sm text-[var(--dim)]">/ {fmtNum(a.totalMarks)}</span>
+          </div>
+        </div>
         {result.rank != null && (
           <p className="mt-2 font-semibold text-[var(--accent)]">
             আপনার র‍্যাংক #{bn(result.rank)} · {bn(result.participants)} জন অংশগ্রহণকারীর মধ্যে
@@ -12278,18 +12298,18 @@ function BattlePlay({ token, battleId, go, onBack, onRematch }: {
           </div>
           <Card className="mt-3">
             {d.questions[current].stimulus && (
-              <div className="mb-4 rounded-xl bg-[var(--surface2)] p-4 leading-relaxed">
+              <div className="study-stimulus mb-4 rounded-xl bg-[var(--surface2)] p-4 leading-relaxed">
                 <p className="mb-1 text-sm font-bold text-[var(--accent)]">উদ্দীপক</p>
                 <p>{d.questions[current].stimulus}</p>
               </div>
             )}
             <p className="text-xs text-[var(--dim)]">{d.questions[current].subject}{d.questions[current].chapter ? ` · ${d.questions[current].chapter}` : ""}</p>
-            <p className="mt-1 text-lg font-semibold leading-relaxed">{d.questions[current].text}</p>
+            <p className="study-qtext mt-1 text-lg font-semibold leading-relaxed">{d.questions[current].text}</p>
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               {d.questions[current].options.map((opt, idx) => (
                 <button key={idx} type="button" onClick={() => pick(idx)}
                   aria-label={`অপশন ${LETTERS[idx]}: ${opt}`}
-                  className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left font-medium hover:border-[var(--accent)]">
+                  className="study-option flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left font-medium hover:border-[var(--accent)]">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface2)] text-sm font-bold">{LETTERS[idx]}</span>
                   <span>{opt}</span>
                 </button>
@@ -12360,7 +12380,7 @@ function BattlePlay({ token, battleId, go, onBack, onRematch }: {
                         const mine = idx === r.myChosen;
                         const theirs = idx === r.opponentChosen;
                         return (
-                          <div key={idx} className={`rounded-xl border px-4 py-2.5 ${
+                          <div key={idx} className={`study-option rounded-xl border px-4 py-2.5 ${
                             isCorrect ? "border-green-500 bg-green-500/15"
                             : mine ? "border-red-500 bg-red-500/15"
                             : "border-[var(--border)] bg-[var(--bg)]"
@@ -12494,7 +12514,7 @@ function RevisionPage({ token, go, searchQuery = "" }: { token: string; go: (v: 
                     {currentItem.question.subject}{currentItem.question.chapter ? ` · ${currentItem.question.chapter}` : ""}
                     {currentItem.question.isSample ? " · নমুনা প্রশ্ন" : ""}
                   </p>
-                  <p className="mt-1 text-lg font-semibold leading-relaxed">{currentItem.question.text}</p>
+                  <p className="study-qtext mt-1 text-lg font-semibold leading-relaxed">{currentItem.question.text}</p>
                   <div className="mt-4 grid gap-2 sm:grid-cols-2">
                     {currentItem.question.options.map((opt, idx) => {
                       const revealed = chosen !== null;
@@ -12506,7 +12526,7 @@ function RevisionPage({ token, go, searchQuery = "" }: { token: string; go: (v: 
                         <button key={idx} type="button" disabled={revealed || answer.isPending}
                           onClick={() => { setChosen(idx); answer.mutate({ questionId: currentItem.question.id, chosenIndex: idx }); }}
                           aria-label={`অপশন ${LETTERS[idx]}: ${opt}`}
-                          className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left font-medium ${cls}`}>
+                          className={`study-option flex items-center gap-3 rounded-xl border px-4 py-3 text-left font-medium ${cls}`}>
                           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface2)] text-sm font-bold">{LETTERS[idx]}</span>
                           <span>{opt}</span>
                           {revealed && idx === currentItem.question.correctIndex && <span className="ml-auto" aria-hidden>✓</span>}
@@ -12517,7 +12537,7 @@ function RevisionPage({ token, go, searchQuery = "" }: { token: string; go: (v: 
                   </div>
                   {error && <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>}
                   {result && (
-                    <div className="mt-4 rounded-xl bg-[var(--surface2)] p-4">
+                    <div className="study-explain mt-4 rounded-xl bg-[var(--surface2)] p-4">
                       <p className={`font-bold ${result.correct ? "text-green-300" : "text-red-300"}`}>
                         {result.correct
                           ? `🎉 সঠিক!${result.xpEarned ? ` +${bn(result.xpEarned)} XP` : ""} পরের রিভিশন ${bn(result.intervalDays)} দিন পর (${dateLabelBn(result.nextDueDayKey)})।`

@@ -79,3 +79,267 @@ html:hover { scrollbar-color: #717171 transparent; }
 .sidebar-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
 .sidebar-scroll:hover { scrollbar-color: #717171 transparent; }
 .sidebar-scroll::-webkit-scrollbar { width: 8px; }
+
+/* =====================================================================
+   Study sector design system (Chorcha-feel, Noor branding/content).
+   Applied via .study-scope on non-video study views only; the YouTube
+   sector, book reader, admin and auth keep the base theme untouched.
+   Unlayered rules intentionally win over Tailwind's layered utilities
+   inside the scope, so existing markup gets the new feel without
+   rewriting thousands of class strings.
+   ===================================================================== */
+.study-scope {
+  /* Dark: soft slate-green surfaces, never pure black. */
+  --bg: #14181b; --surface: #1e2429; --surface2: #262e35;
+  --hover: #262e35; --active: #323c44; --chip: #262e35;
+  --text: #eef3f0; --dim: #a8b5ae; --border: #2e383f;
+  --accent: #2fbf8f; --accent2: #5fd3ab; --on-accent: #04231a;
+  --amber: #f5b544; --red: #f87171;
+  --study-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 10px 28px -14px rgb(0 0 0 / 0.55);
+  --study-shadow-hover: 0 2px 4px rgb(0 0 0 / 0.35), 0 18px 36px -14px rgb(0 0 0 / 0.6);
+  --study-green-soft: rgb(16 185 129 / 0.16);
+  --study-red-soft: rgb(239 68 68 / 0.15);
+  --study-amber-soft: rgb(245 158 11 / 0.14);
+  --study-accent-soft: rgb(47 191 143 / 0.15);
+  font-family: "Hind Siliguri", "Roboto", "Noto Sans Bengali", system-ui, sans-serif;
+  font-size: 16px;
+  background: var(--bg);
+  color: var(--text);
+}
+:root[data-theme="light"] .study-scope {
+  /* Light: soft off-white page, white cards, calm green accent. */
+  --bg: #f6f7f9; --surface: #ffffff; --surface2: #eef2f0;
+  --hover: #eef4f1; --active: #e0ebe4; --chip: #eef2f0;
+  --text: #1c2420; --dim: #5f6f68; --border: #e3e9e6;
+  --accent: #059669; --accent2: #047857; --on-accent: #ffffff;
+  --amber: #d97706; --red: #dc2626;
+  --study-shadow: 0 1px 2px rgb(16 42 32 / 0.05), 0 10px 28px -14px rgb(16 42 32 / 0.14);
+  --study-shadow-hover: 0 2px 4px rgb(16 42 32 / 0.06), 0 18px 38px -14px rgb(16 42 32 / 0.22);
+  --study-green-soft: rgb(16 185 129 / 0.12);
+  --study-red-soft: rgb(239 68 68 / 0.10);
+  --study-amber-soft: rgb(245 158 11 / 0.13);
+  --study-accent-soft: rgb(5 150 105 / 0.10);
+}
+
+/* Comfortable Bangla reading rhythm inside study pages. */
+.study-scope p, .study-scope li, .study-scope label { line-height: 1.8; }
+.study-scope h1, .study-scope h2, .study-scope h3, .study-scope h4 {
+  font-weight: 700; line-height: 1.45; letter-spacing: 0.1px;
+}
+
+/* Page enter: gentle fade + rise, re-triggered per view via key. */
+@keyframes study-page-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; } /* none: fixed FAB/modals stay viewport-anchored */
+}
+.study-page { animation: study-page-in 0.28s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .study-page { animation: none; }
+  .study-scope button, .study-scope a { transition: none; }
+}
+
+/* Smooth micro-interactions everywhere in the study sector. */
+.study-scope button, .study-scope a, .study-scope input,
+.study-scope select, .study-scope textarea, .study-scope li {
+  transition: background-color 0.18s ease, border-color 0.18s ease,
+    box-shadow 0.18s ease, color 0.18s ease, opacity 0.18s ease,
+    transform 0.18s ease;
+}
+.study-scope button:active:not(:disabled) { transform: scale(0.99); }
+.study-scope button:focus-visible, .study-scope a:focus-visible,
+.study-scope input:focus-visible, .study-scope select:focus-visible,
+.study-scope textarea:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+/* Cards: white/soft surface, 16px radius, gentle shadow. Targets the
+   existing rounded-2xl/3xl bordered-card utility pattern. */
+.study-scope .study-card,
+.study-scope section[class*="rounded-2xl"],
+.study-scope section[class*="rounded-3xl"],
+.study-scope div[class*="rounded-2xl"][class*="border"],
+.study-scope div[class*="rounded-3xl"][class*="border"] {
+  border-radius: 16px;
+  box-shadow: var(--study-shadow);
+}
+.study-scope section[class*="rounded-3xl"] { border-radius: 20px; }
+
+/* Clickable cards/tiles lift on hover (subject, model, institution,
+   exam, lesson, board-set cards all share these shapes). */
+.study-scope button[class*="rounded-2xl"],
+.study-scope button[class*="rounded-3xl"] {
+  box-shadow: var(--study-shadow);
+}
+.study-scope button[class*="rounded-2xl"]:hover:not(:disabled),
+.study-scope button[class*="rounded-3xl"]:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: var(--study-shadow-hover);
+  border-color: var(--accent);
+}
+.study-scope button.study-tile:hover:not(:disabled) {
+  transform: translateY(-3px) scale(1.01);
+  filter: saturate(1.06) brightness(1.03);
+}
+.study-scope button.study-tile { border-radius: 20px; }
+
+/* List rows (leaderboard, friends, history, result ranks...). */
+.study-scope li[class*="rounded-xl"][class*="bg-[var(--surface2)]"]:hover,
+.study-scope li[class*="rounded-2xl"]:not([class*="bg-[var(--accent)]"]):hover {
+  background-color: var(--hover);
+}
+
+/* Segmented pill tabs: model/institution/subject, exam types,
+   leaderboard, admission, mistakes, review filter, history... */
+.study-scope [role="tablist"]:not([class*="grid"]):not([class*="border-b"]):not([class*="no-scrollbar"]):not([class*="overflow-hidden"]):not(:has(> span)) {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  padding: 4px;
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+}
+.study-scope [role="tablist"][class*="justify-center"] { margin-inline: auto; }
+.study-scope [role="tablist"]:not([class*="grid"]):not([class*="border-b"]):not([class*="no-scrollbar"]):not([class*="overflow-hidden"]):not(:has(> span)) > button[role="tab"] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--dim);
+  border-radius: 999px;
+}
+.study-scope [role="tablist"]:not([class*="grid"]):not([class*="border-b"]):not([class*="no-scrollbar"]):not([class*="overflow-hidden"]):not(:has(> span)) > button[role="tab"]:hover { color: var(--text); }
+.study-scope [role="tablist"]:not([class*="grid"]):not([class*="border-b"]):not([class*="no-scrollbar"]):not([class*="overflow-hidden"]):not(:has(> span)) > button[role="tab"][aria-selected="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 4px 14px -4px var(--accent);
+}
+
+/* Question cards: roomy, readable question text. */
+.study-scope .study-qtext {
+  font-size: 17px; line-height: 1.8; font-weight: 600;
+}
+@media (min-width: 640px) { .study-scope .study-qtext { font-size: 18px; } }
+.study-scope .study-chips > span:not([class*="ml-auto"]) {
+  border-radius: 999px; padding: 3px 11px; font-size: 13px; line-height: 1.5;
+}
+.study-scope .study-stimulus {
+  background: var(--study-amber-soft);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--amber);
+  border-radius: 14px;
+}
+
+/* Answer options: full-width soft buttons with letter circles.
+   Covers practice QuestionCard, exam-take and review options, which
+   share the border-2 + rounded-xl button pattern. */
+.study-scope .study-option,
+.study-scope button[class*="border-2"][class*="rounded-xl"] {
+  border-radius: 14px;
+  border-width: 1.5px;
+  min-height: 56px;
+  font-size: 16px;
+  line-height: 1.65;
+  box-shadow: none;
+}
+.study-scope button.study-option:hover:not(:disabled),
+.study-scope button[class*="border-2"][class*="rounded-xl"]:hover:not(:disabled) {
+  background: var(--study-accent-soft);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.study-scope .study-option > span:first-child,
+.study-scope button[class*="border-2"][class*="rounded-xl"] > span:first-child {
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  color: var(--dim);
+  font-size: 15px;
+}
+/* Correct / wrong / selected states (soft fills, readable text). */
+.study-scope button[class*="bg-green-500"],
+.study-scope div.study-option[class*="bg-green-500"] {
+  background: var(--study-green-soft); border-color: #10b981; color: var(--text);
+}
+.study-scope button[class*="bg-green-500"] > span:first-child,
+.study-scope div.study-option[class*="bg-green-500"] > span:first-child {
+  background: #10b981; border-color: #10b981; color: #ffffff;
+}
+.study-scope button[class*="bg-red-500"],
+.study-scope div.study-option[class*="bg-red-500"] {
+  background: var(--study-red-soft); border-color: #ef4444; color: var(--text);
+}
+.study-scope button[class*="bg-red-500"] > span:first-child,
+.study-scope div.study-option[class*="bg-red-500"] > span:first-child {
+  background: #ef4444; border-color: #ef4444; color: #ffffff;
+}
+.study-scope button[class*="bg-[var(--accent)]/15"] {
+  background: var(--study-accent-soft); border-color: var(--accent); color: var(--text);
+}
+.study-scope button[class*="bg-[var(--accent)]/15"] > span:first-child {
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent);
+}
+
+/* Explanation panel: soft green wash with accent edge. */
+.study-scope .study-explain {
+  background: linear-gradient(180deg, var(--study-green-soft), var(--study-amber-soft));
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 16px;
+}
+.study-scope .study-explain p { line-height: 1.85; }
+
+/* Sticky filter / exam bars: frosted soft bar instead of flat strip. */
+.study-scope div[class*="sticky"][class*="backdrop-blur"] {
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  border-radius: 16px;
+  box-shadow: var(--study-shadow);
+}
+
+/* Inputs & selects: soft, rounded, green focus ring. */
+.study-scope input:not([type="checkbox"]):not([type="radio"]):not([class*="bg-transparent"]),
+.study-scope select, .study-scope textarea {
+  border-radius: 12px;
+  background: var(--surface);
+}
+.study-scope input:focus, .study-scope select:focus, .study-scope textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--study-accent-soft);
+  outline: none;
+}
+
+/* Progress bars: fully rounded track + fill, smooth width. */
+.study-scope div[class*="overflow-hidden"][class*="rounded-full"] > div {
+  border-radius: 999px;
+  transition: width 0.45s ease;
+}
+
+/* Tables (admission chart, analytics): calm header, row hover. */
+.study-scope table { border-collapse: collapse; width: 100%; }
+.study-scope th {
+  background: var(--surface2); color: var(--dim);
+  font-size: 13px; font-weight: 700; text-align: left;
+  padding: 10px 12px; line-height: 1.5;
+}
+.study-scope td { padding: 10px 12px; line-height: 1.65; }
+.study-scope tbody tr { transition: background-color 0.15s ease; }
+.study-scope tbody tr:hover { background: var(--hover); }
+
+/* Primary accent buttons get a soft green glow on hover. */
+.study-scope button[class*="bg-[var(--accent)]"]:hover:not(:disabled) {
+  box-shadow: 0 8px 20px -8px var(--accent);
+  filter: brightness(1.04);
+}
+
+/* Skeleton shimmer in study tones (reuses existing .skeleton). */
+.study-scope .skeleton { border-radius: 16px; }
+
+/* Exam timer pill + question navigator + result score ring. */
+.study-scope .study-timer {
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--study-shadow);
+  border: 1px solid var(--border);
+}
+.study-scope .study-navigator > button { border-radius: 12px; }
+.study-scope .study-navigator > button:hover { transform: translateY(-1px); }
+.study-scope .study-navigator > button[class*="bg-[var(--accent)]"] {
+  box-shadow: 0 4px 12px -4px var(--accent);
+}
+.study-scope .study-score { box-shadow: var(--study-shadow-hover); }
