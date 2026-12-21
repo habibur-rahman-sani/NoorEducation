@@ -18,7 +18,7 @@
   --bg: #0f0f0f; --surface: #1f1f1f; --surface2: #272727;
   --hover: #272727; --active: #3d3d3d; --chip: #272727;
   --text: #f1f1f1; --dim: #aaaaaa; --border: #303030;
-  --accent: #22c55e; --accent2: #10b981; --on-accent: #04150a;
+  --accent: #3ea6ff; --accent2: #65b8ff; --on-accent: #0f0f0f;
   --amber: #f59e0b; --red: #ff0033; --radius: 12px;
   --space-surface: var(--surface); --space-surface-alt: var(--surface2);
   --space-muted: var(--dim); --space-border: var(--border); --space-accent: var(--accent);
@@ -28,7 +28,7 @@
   --bg: #ffffff; --surface: #ffffff; --surface2: #f2f2f2;
   --hover: #f2f2f2; --active: #e5e5e5; --chip: #f2f2f2;
   --text: #0f0f0f; --dim: #606060; --border: #e5e5e5;
-  --accent: #15803d; --accent2: #047857; --on-accent: #ffffff;
+  --accent: #065fd4; --accent2: #065fd4; --on-accent: #ffffff;
   --amber: #b45309; --red: #e60023;
 }
 .yt-hover:hover { background: var(--hover); }
@@ -52,7 +52,7 @@ html { scroll-behavior: smooth; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 body {
   font-family: var(--font-sans); background: var(--bg); color: var(--text);
-  font-size: 15px; line-height: 1.6; font-weight: 400;
+  font-size: 14px; line-height: 1.5; font-weight: 400;
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
 p, li, label, td, th { line-height: 1.65; }

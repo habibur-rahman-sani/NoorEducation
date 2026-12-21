@@ -5,8 +5,8 @@ import {
 Activity, Archive, BarChart3, BookOpen, Bell, BellOff, BellRing, Bookmark, CalendarDays, Check, ChevronDown, ChevronLeft,
 ChevronRight, ChevronUp, CircleUserRound, Clapperboard, Clock, Crown, Download, Eye, EyeOff, FileText, Flag, Flame,
 GraduationCap, Heart, History, Home, LayoutGrid, List, ListVideo, Lock, LogOut, Maximize, Medal, Menu, MessageCircle,
-MessagesSquare, MonitorPlay, Moon, MoreVertical, Newspaper, NotebookPen, Pause, Pencil, Pin, Play, PlaySquare, Plus, Printer, RefreshCw, Repeat, Search, Settings, Share2, Shield,
-ShieldCheck, Shuffle, SlidersHorizontal, Snowflake, Sparkles, Star, Sun, Swords, Target, ThumbsDown, ThumbsUp, Timer,
+MessagesSquare, Mic, MonitorPlay, Moon, MoreVertical, Newspaper, NotebookPen, Pause, Pencil, Pin, Play, PlaySquare, Plus, Printer, RefreshCw, Repeat, Search, Settings, Share2, Shield,
+ShieldCheck, BadgeCheck, Shuffle, SlidersHorizontal, Snowflake, Sparkles, Star, Sun, Swords, Target, ThumbsDown, ThumbsUp, Timer,
 Trash2, TrendingUp, Trophy, Upload, UserPlus, Users, X, Zap, type LucideIcon,
 } from "lucide-react";
 type Actions = any;
@@ -81,7 +81,7 @@ function AppSkeleton({ label = "NoorEducation লোড হচ্ছে" }: { la
       <p role="status" className="mx-auto mt-6 max-w-xl rounded-2xl bg-[var(--surface2)] px-5 py-3.5 text-center text-[15px]">
         {STUDY_TIPS[tip]}
       </p>
-      <div className="mt-8 grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+      <div className="mt-8 grid grid-cols-1 gap-x-4 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4">
         {Array.from({ length: 8 }).map((_, i) => (
           <div key={i} aria-hidden>
             <div className="skeleton aspect-video w-full" />
@@ -139,7 +139,7 @@ type View =
   | "mistakes" | "examMistakes" | "saved" | "profile" | "admin" | "soon" | "support"
   | "discussion" | "settings" | "blog" | "legal" | "books" | "bookReader" | "notes";
 
-type VideoPageKey = "home" | "subs" | "library" | "history" | "watchLater" | "liked" | "playlists" | "study";
+type VideoPageKey = "home" | "shorts" | "subs" | "library" | "history" | "watchLater" | "liked" | "playlists" | "study";
 interface Filters { track: string; subject: string; chapter: string; topic: string; subtopic: string; source: string; exerciseType: string; author: string; year: number | null; difficulty: string; search: string }
 const EMPTY_FILTERS: Filters = { track: "", subject: "", chapter: "", topic: "", subtopic: "", source: "", exerciseType: "", author: "", year: null, difficulty: "", search: "" };
 
@@ -279,6 +279,8 @@ export function App() {
   // question pages, exams on the exam page, posts in discussion…).
   const [pageSearch, setPageSearch] = useState("");
   const [accountOpen, setAccountOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [searchFocus, setSearchFocus] = useState(false);
   const [startSpec, setStartSpec] = useState<StartSpec | null>(null);
   const [videoPage, setVideoPage] = useState<string>("home");
   // Incremented on every Home/logo click; used as VideoSector key so the
@@ -723,11 +725,9 @@ export function App() {
     <button type="button" aria-label={`${brandName} হোম`} onClick={onClick}
       className="flex shrink-0 items-center gap-2 rounded-full px-1 py-1 text-left">
       <img src={brandLogo} alt="" className="h-8 w-9 shrink-0 rounded-lg object-cover min-[420px]:h-9 min-[420px]:w-11" />
-      <span className="leading-none">
-        <span className="block whitespace-nowrap text-[13px] font-bold leading-[1.2] tracking-tight min-[420px]:text-[17px]">{brandName}</span>
-        {brandTagline && (
-          <span className="mt-0.5 hidden text-[10px] font-medium leading-none text-[var(--dim)] min-[420px]:block">{brandTagline}</span>
-        )}
+      <span className="relative leading-none">
+        <span className="block whitespace-nowrap text-[15px] font-bold leading-[1.2] tracking-[-0.5px] min-[420px]:text-[18px]">{brandName}</span>
+        <span className="absolute -right-5 -top-1 text-[10px] font-normal text-[var(--dim)]">BD</span>
       </span>
     </button>
   );
@@ -818,27 +818,95 @@ export function App() {
     }
     if (view === "practice") setFilters({ ...filters, search: "" });
   };
+  const searchSuggestions = (() => {
+    const q = headerSearch.trim().toLowerCase();
+    if (!q) return [] as string[];
+    const pool = [
+      ...(videoCatalogQ.data?.videos ?? []).map((v) => v.title),
+      ...(videoCatalogQ.data?.channels ?? []).map((c) => c.name),
+      ...(videoCatalogQ.data?.videos ?? []).map((v) => `${v.subject} ${v.chapter}`.trim()),
+    ];
+    return [...new Set(pool.filter((t) => t.toLowerCase().includes(q)))].slice(0, 8);
+  })();
+  const voiceSearch = () => {
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) { alert("এই ব্রাউজারে ভয়েস সার্চ চলবে না — Chrome ব্যবহার করুন।"); return; }
+    const rec = new SR();
+    rec.lang = "bn-BD"; rec.interimResults = false;
+    rec.onresult = (e: any) => {
+      const text = e.results?.[0]?.[0]?.transcript ?? "";
+      if (text) { setHeaderSearch(text); submitHeaderSearch(text); }
+    };
+    rec.start();
+  };
   const headerSearchForm = () => (
-    <form className="order-last flex w-full min-w-0 basis-full items-center justify-center px-0.5 sm:order-none sm:w-auto sm:flex-1 sm:basis-auto sm:px-4"
-      onSubmit={(e) => { e.preventDefault(); submitHeaderSearch(headerSearch); }}>
+    <form className="order-last flex w-full min-w-0 basis-full items-center justify-center px-0.5 sm:order-none sm:w-auto sm:flex-1 sm:basis-auto sm:px-6"
+      onSubmit={(e) => { e.preventDefault(); setSearchFocus(false); submitHeaderSearch(headerSearch); }}>
       <label className="sr-only" htmlFor="noor-header-search">{searchPlaceholder}</label>
-      <div className="relative flex w-full max-w-xl items-center">
-        <input id="noor-header-search" aria-label={searchPlaceholder} value={headerSearch}
-          onChange={(e) => setHeaderSearch(e.target.value)}
-          placeholder={searchPlaceholder}
-          className="h-10 w-0 min-w-0 flex-1 rounded-l-full border border-[var(--border)] bg-[var(--bg)] pl-4 pr-9 text-[15px] outline-none placeholder:text-[var(--dim)] focus:border-[var(--accent)]" />
-        {headerSearch && (
-          <button type="button" aria-label="খোঁজা মুছুন" onClick={clearHeaderSearch}
-            className="absolute right-14 flex h-7 w-7 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--hover)] sm:right-[4.25rem]">
-            <X size={15} />
-          </button>
-        )}
-        <button type="submit" aria-label="খুঁজুন"
-          className="flex h-10 w-9 shrink-0 items-center justify-center rounded-r-full border border-l-0 border-[var(--border)] bg-[var(--surface2)] hover:bg-[var(--active)] sm:w-16">
-          <Search size={19} />
+      <div className="relative flex w-full max-w-[640px] items-center">
+        <div className={`relative flex min-w-0 flex-1 items-center rounded-l-full border bg-[var(--bg)] ${searchFocus ? "border-[#1c62b9]" : "border-[var(--border)]"}`}>
+          {searchFocus && <Search size={18} className="ml-4 shrink-0" aria-hidden />}
+          <input id="noor-header-search" aria-label={searchPlaceholder} value={headerSearch}
+            onChange={(e) => setHeaderSearch(e.target.value)}
+            onFocus={() => setSearchFocus(true)}
+            onBlur={() => window.setTimeout(() => setSearchFocus(false), 180)}
+            placeholder={searchPlaceholder} autoComplete="off"
+            className="h-10 w-0 min-w-0 flex-1 bg-transparent pl-4 pr-9 text-[16px] outline-none placeholder:text-[var(--dim)]" />
+          {headerSearch && (
+            <button type="button" aria-label="খোঁজা মুছুন" onClick={clearHeaderSearch}
+              className="absolute right-1 flex h-8 w-8 items-center justify-center rounded-full hover:bg-[var(--hover)]">
+              <X size={18} />
+            </button>
+          )}
+          {searchFocus && searchSuggestions.length > 0 && (
+            <ul aria-label="খোঁজার পরামর্শ" className="absolute left-0 right-0 top-11 z-50 overflow-hidden rounded-xl bg-[var(--surface)] py-3 shadow-2xl">
+              {searchSuggestions.map((t) => (
+                <li key={t}>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => { setHeaderSearch(t); setSearchFocus(false); submitHeaderSearch(t); }}
+                    className="flex w-full items-center gap-4 px-4 py-1.5 text-left text-[15px] font-medium hover:bg-[var(--hover)]">
+                    <Search size={18} className="shrink-0" aria-hidden />
+                    <span className="truncate">{t}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <button type="submit" aria-label="খুঁজুন" title="খুঁজুন"
+          className="flex h-10 w-12 shrink-0 items-center justify-center rounded-r-full border border-l-0 border-[var(--border)] bg-[var(--surface2)] hover:bg-[var(--active)] sm:w-16">
+          <Search size={20} />
+        </button>
+        <button type="button" aria-label="ভয়েস দিয়ে খুঁজুন" title="ভয়েস দিয়ে খুঁজুন" onClick={voiceSearch}
+          className="ml-2 hidden h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--surface2)] hover:bg-[var(--active)] sm:flex">
+          <Mic size={19} />
         </button>
       </div>
     </form>
+  );
+  const createButton = (
+    <div className="relative shrink-0">
+      <button type="button" aria-label="তৈরি করুন" aria-expanded={createOpen} aria-haspopup="menu"
+        onClick={() => { if (!user) { setView("login"); return; } setCreateOpen(!createOpen); setAccountOpen(false); setNotifOpen(false); }}
+        className="flex h-10 items-center gap-1 rounded-full bg-[var(--surface2)] pl-3 pr-4 text-sm font-medium hover:bg-[var(--active)]">
+        <Plus size={22} /> <span className="hidden sm:inline">তৈরি করুন</span>
+      </button>
+      {createOpen && user && (
+        <div role="menu" aria-label="তৈরি করুন" className="absolute right-0 top-12 z-50 w-56 overflow-hidden rounded-xl bg-[var(--surface)] py-2 shadow-2xl">
+          {([
+            ["ভিডিও আপলোড করুন", Upload, () => { setCreateOpen(false); if (user.role === "admin") go("admin"); else openVideoPage("library"); }],
+            ["Shorts তৈরি করুন", Zap, () => { setCreateOpen(false); openVideoPage("shorts"); }],
+            ["পোস্ট তৈরি করুন", MessagesSquare, () => { setCreateOpen(false); go("discussion"); }],
+            ["প্লেলিস্ট তৈরি করুন", ListVideo, () => { setCreateOpen(false); openVideoPage("playlists"); }],
+          ] as [string, LucideIcon, () => void][]).map(([label, Icon, action]) => (
+            <button key={label} type="button" role="menuitem" onClick={action}
+              className="flex w-full items-center gap-3.5 px-4 py-2.5 text-left text-[15px] hover:bg-[var(--hover)]">
+              <Icon size={20} className="shrink-0" /> {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
   const themeButton = (
     <button type="button" aria-label={theme === "dark" ? "হালকা থিম চালু করুন" : "গাঢ় থিম চালু করুন"}
@@ -874,7 +942,7 @@ export function App() {
   const videoNav = (page: VideoPageKey, label: string, icon: LucideIcon): NavItem => ({
     label, icon,
     active: isHome && videoPage === page,
-    action: () => { if (!user && page !== "home") { setDrawerOpen(false); setView("login"); return; } openVideoPage(page); },
+    action: () => { if (!user && page !== "home" && page !== "shorts") { setDrawerOpen(false); setView("login"); return; } openVideoPage(page); },
   });
   const viewNav = (v: View, label: string, icon: LucideIcon): NavItem => ({
     label, icon, active: isActive(v),
@@ -885,8 +953,18 @@ export function App() {
       title: "",
       items: [
         { label: "হোম", icon: Home, active: isHome && videoPage === "home", action: goHome },
+        videoNav("shorts", "Shorts", Zap),
         videoNav("subs", "সাবস্ক্রিপশন", Users),
+      ],
+    },
+    {
+      title: "You",
+      items: [
         videoNav("library", "You", CircleUserRound),
+        videoNav("history", "হিস্ট্রি", History),
+        videoNav("playlists", "প্লেলিস্ট", ListVideo),
+        videoNav("watchLater", "পরে দেখুন", Clock),
+        videoNav("liked", "পছন্দের ভিডিও", ThumbsUp),
       ],
     },
     {
@@ -929,13 +1007,13 @@ export function App() {
   ];
   const miniItems: NavItem[] = [
     { label: "হোম", icon: Home, active: isHome && videoPage === "home", action: goHome },
+    videoNav("shorts", "Shorts", Zap),
     videoNav("subs", "সাবস্ক্রিপশন", Users),
+    videoNav("library", "You", CircleUserRound),
     viewNav("qbank", "প্রশ্নব্যাংক", Archive),
     viewNav("exam", "পরীক্ষা", FileText),
     { label: "বই", icon: BookOpen, active: view === "books" || view === "bookReader", action: () => go("books") },
     viewNav("ai", "Noor AI", Sparkles),
-    viewNav("leaderboard", "লিডারবোর্ড", Trophy),
-    videoNav("library", "You", CircleUserRound),
   ];
   const channelRow = (c: any) => (
     <button key={c.id} type="button" onClick={() => openChannelPage(c.id)}
@@ -1011,6 +1089,15 @@ export function App() {
         </div>
       )}
       <div className="mt-2 border-t border-[var(--border)] pt-2">
+        <button type="button" onClick={() => (user ? go("settings") : setView("login"))}
+          className="flex w-full items-center gap-4 rounded-[10px] px-3 py-2 text-left text-[14px] hover:bg-[var(--hover)]">
+          <Settings size={20} className="shrink-0" /> সেটিংস
+        </button>
+        <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          className="flex w-full items-center gap-4 rounded-[10px] px-3 py-2 text-left text-[14px] hover:bg-[var(--hover)]">
+          {theme === "dark" ? <Sun size={20} className="shrink-0" /> : <Moon size={20} className="shrink-0" />}
+          চেহারা: {theme === "dark" ? "গাঢ়" : "হালকা"}
+        </button>
         {brandFooter}
         {!user && (
           <p className="px-3 pb-3 text-xs text-[var(--dim)]">Google দিয়ে সরাসরি লগইন ও OTP পরের ধাপে আসবে।</p>
@@ -1103,7 +1190,7 @@ export function App() {
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
         <SafeAreaTopScrim backgroundColor="var(--bg)" />
         {drawerOverlay}
-        <header className="sticky top-0 z-30 bg-[var(--bg)]/97 pt-safe backdrop-blur">
+        <header className="sticky top-0 z-30 bg-[var(--bg)] pt-safe">
           <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-2 py-1.5 sm:h-14 sm:flex-nowrap sm:py-0 sm:px-4">
             <button type="button" aria-label="মেনু খুলুন বা বন্ধ করুন" aria-expanded={!sidebarCollapsed}
               onClick={toggleSidebar}
@@ -1182,22 +1269,23 @@ export function App() {
           )}
           </main>
         </div>
-        <nav aria-label="মোবাইল মেনু" className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--bg)]/97 pb-safe backdrop-blur md:hidden">
+        <nav aria-label="মোবাইল মেনু" className="fixed inset-x-0 bottom-0 z-30 bg-[var(--bg)] pb-safe md:hidden">
           <div className="grid grid-cols-5">
             {([
-              ["dashboard", "হোম", Home], ["books", "বই", BookOpen],
-              ["login", "প্রশ্নব্যাংক", Archive], ["signup", "অ্যাকাউন্ট", UserPlus],
-            ] as [View, string, LucideIcon][]).map(([v, label, Icon]) => (
-              <button key={label} type="button" onClick={() => (v === "dashboard" ? goHome() : setView(v))} aria-label={label}
-                aria-current={view === v ? "page" : undefined}
-                className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${view === v ? "text-[var(--text)]" : "text-[var(--dim)]"}`}>
-                <Icon size={20} />{label}
+              ["হোম", Home, () => goHome(), view === "dashboard"],
+              ["Shorts", Zap, () => openVideoPage("shorts"), isHome && videoPage === "shorts"],
+              ["তৈরি করুন", Plus, () => setView("login"), false],
+              ["সাবস্ক্রিপশন", Users, () => setView("login"), false],
+              ["You", CircleUserRound, () => setView("login"), false],
+            ] as [string, LucideIcon, () => void, boolean][]).map(([label, Icon, action, active]) => (
+              <button key={label} type="button" onClick={action} aria-label={label} aria-current={active ? "page" : undefined}
+                className="flex flex-col items-center gap-0.5 py-1.5 text-[10px]">
+                {label === "তৈরি করুন"
+                  ? <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[var(--text)]"><Plus size={20} /></span>
+                  : <Icon size={22} className={active ? "fill-current" : ""} />}
+                {label === "তৈরি করুন" ? "" : label}
               </button>
             ))}
-            <button type="button" onClick={() => setDrawerOpen(true)} aria-label="আরও মেনু"
-              className="flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium text-[var(--dim)]">
-              <Menu size={20} />আরও
-            </button>
           </div>
         </nav>
       </div>
@@ -1210,7 +1298,7 @@ export function App() {
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       {drawerOverlay}
 
-      <header className="sticky top-0 z-30 bg-[var(--bg)]/97 pt-safe backdrop-blur">
+      <header className="sticky top-0 z-30 bg-[var(--bg)] pt-safe">
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-2 py-1.5 sm:h-14 sm:flex-nowrap sm:py-0 sm:px-4">
           <button type="button" aria-label="মেনু খুলুন বা বন্ধ করুন" aria-expanded={!sidebarCollapsed}
             onClick={toggleSidebar}
@@ -1225,18 +1313,8 @@ export function App() {
             </button>
           )}
           {headerSearchForm()}
-          <button type="button" onClick={() => setStreakOpen(true)}
-            aria-label={`স্ট্রিক ${bn(streak)} দিন — বিস্তারিত দেখুন`}
-            className="hidden shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-sm font-bold hover:bg-[var(--hover)] md:flex" title="স্ট্রিক">
-            <Flame size={17} className="text-orange-400" /> {bn(streak)}
-          </button>
-          <button type="button" onClick={() => go("progress")}
-            aria-label={`লেভেল ${bn(level)}, ${bn(xp)} XP — প্রগ্রেস দেখুন`}
-            className="hidden shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm font-bold hover:bg-[var(--hover)] lg:flex" title="XP ও লেভেল">
-            <Star size={16} className="text-amber-400" /> {bn(xp)} XP
-            <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">Lv {bn(level)}</span>
-          </button>
-          <div className="relative ml-auto shrink-0 sm:ml-0" ref={notifRef}>
+          <div className="ml-auto sm:ml-0">{createButton}</div>
+          <div className="relative shrink-0" ref={notifRef}>
             <button type="button" aria-label={`নোটিফিকেশন${notifCount ? ` (${bn(notifCount)}টি নতুন)` : ""}`} aria-expanded={notifOpen}
               onClick={() => { setNotifOpen(!notifOpen); setAccountOpen(false); }}
               className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-[var(--hover)]">
@@ -1315,7 +1393,6 @@ export function App() {
               </div>
             )}
           </div>
-          {themeButton}
           <div className="relative shrink-0" ref={accountRef}>
             <button type="button" onClick={() => { setAccountOpen(!accountOpen); setNotifOpen(false); }}
               aria-label={`অ্যাকাউন্ট মেনু: ${user.name}`} aria-expanded={accountOpen} aria-haspopup="menu"
@@ -1344,6 +1421,8 @@ export function App() {
                     </button>
                   )}
                   {([
+                    ["আপনার চ্যানেল", CircleUserRound, () => openVideoPage("library")],
+                    ...(user.role === "admin" ? [["Noor Studio", Clapperboard, () => go("admin")] as [string, LucideIcon, () => void]] : []),
                     ["সব হিস্ট্রি", History, () => go("history")],
                     ["সেটিংস", Settings, () => go("settings")],
                     [theme === "dark" ? "হালকা থিম" : "গাঢ় থিম", theme === "dark" ? Sun : Moon,
@@ -1560,24 +1639,24 @@ export function App() {
         </div>
       )}
 
-      <nav aria-label="মোবাইল মেনু" className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--bg)]/97 pb-safe backdrop-blur md:hidden">
-        <div className="grid grid-cols-5">
-          {([
-            ["dashboard", "হোম", Home], ["qbank", "প্রশ্নব্যাংক", Archive],
-            ["books", "বই", BookOpen], ["exam", "পরীক্ষা", FileText],
-          ] as [View, string, LucideIcon][]).map(([v, label, Icon]) => (
-            <button key={v} type="button" onClick={() => (v === "dashboard" ? goHome() : go(v))} aria-label={label} aria-current={isActive(v) ? "page" : undefined}
-              className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive(v) ? "text-[var(--text)]" : "text-[var(--dim)]"}`}>
-              <Icon size={20} />{label}
-            </button>
-          ))}
-          <button type="button" aria-label="You"
-            aria-current={isHome && ["library", "history", "watchLater", "liked", "playlists"].includes(videoPage) ? "page" : undefined}
-            onClick={() => { if (!user) { setView("login"); return; } openVideoPage("library"); }}
-            className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isHome && ["library", "history", "watchLater", "liked", "playlists"].includes(videoPage) ? "text-[var(--text)]" : "text-[var(--dim)]"}`}>
-            <CircleUserRound size={20} />You
-          </button>
-        </div>
+      <nav aria-label="মোবাইল মেনু" className="fixed inset-x-0 bottom-0 z-30 bg-[var(--bg)] pb-safe md:hidden">
+          <div className="grid grid-cols-5">
+            {([
+              ["হোম", Home, () => goHome(), isHome && videoPage === "home"],
+              ["Shorts", Zap, () => openVideoPage("shorts"), isHome && videoPage === "shorts"],
+              ["তৈরি করুন", Plus, () => (user.role === "admin" ? go("admin") : go("discussion")), false],
+              ["সাবস্ক্রিপশন", Users, () => openVideoPage("subs"), isHome && videoPage === "subs"],
+              ["You", CircleUserRound, () => openVideoPage("library"), isHome && ["library", "history", "watchLater", "liked", "playlists"].includes(videoPage)],
+            ] as [string, LucideIcon, () => void, boolean][]).map(([label, Icon, action, active]) => (
+              <button key={label} type="button" onClick={action} aria-label={label} aria-current={active ? "page" : undefined}
+                className="flex flex-col items-center gap-0.5 py-1.5 text-[10px]">
+                {label === "তৈরি করুন"
+                  ? <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[var(--text)]"><Plus size={20} /></span>
+                  : <Icon size={22} className={active ? "fill-current" : ""} />}
+                {label === "তৈরি করুন" ? "" : label}
+              </button>
+            ))}
+          </div>
       </nav>
     </div>
   );
@@ -13867,12 +13946,37 @@ function VcAvatar({ channel, size = 40 }: { channel: VcChannel | undefined; size
 function VcThumb({ video, channel, className = "aspect-video w-full", progressPct = 0 }: {
   video: VcVideo; channel: VcChannel | undefined; className?: string; progressPct?: number;
 }) {
+  const [preview, setPreview] = useState(false);
+  const timerRef = useRef<number | null>(null);
+  const ytId = ytIdOf(video.youtubeId);
+  useEffect(() => {
+    const stop = (e: Event) => {
+      if ((e as CustomEvent<number>).detail !== video.id) setPreview(false);
+    };
+    window.addEventListener("noor-card-preview", stop);
+    return () => {
+      window.removeEventListener("noor-card-preview", stop);
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, [video.id]);
+  const enter = () => {
+    if (!ytId || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    timerRef.current = window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent("noor-card-preview", { detail: video.id }));
+      setPreview(true);
+    }, 400);
+  };
+  const leave = () => {
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    setPreview(false);
+  };
   return (
-    <span className={`relative block overflow-hidden bg-black ${className}`}>
+    <span className={`relative block overflow-hidden bg-black ${className}`}
+      onMouseEnter={enter} onMouseLeave={leave}>
       {video.thumbnailUrl ? (
-        <img src={video.thumbnailUrl.replace("/hqdefault.jpg", "/mqdefault.jpg")} alt="" decoding="async" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" loading="lazy" />
+        <img src={video.thumbnailUrl.replace("/hqdefault.jpg", "/mqdefault.jpg")} alt="" decoding="async" className="h-full w-full object-cover" loading="lazy" />
       ) : (
-        <span className="flex h-full w-full flex-col items-center justify-center gap-1 p-3 text-center text-white transition-transform duration-300 group-hover:scale-[1.03]"
+        <span className="flex h-full w-full flex-col items-center justify-center gap-1 p-3 text-center text-white"
           style={{ background: channel?.color ?? "linear-gradient(135deg,#14532d,#22c55e)" }}>
           <span className="text-3xl font-bold drop-shadow" aria-hidden>{channel?.avatarText ?? "নূ"}</span>
           <span className="line-clamp-2 text-xs font-semibold drop-shadow sm:text-sm">{video.chapter || video.subject}</span>
@@ -13881,15 +13985,25 @@ function VcThumb({ video, channel, className = "aspect-video w-full", progressPc
           </span>
         </span>
       )}
-      {video.durationSec > 0 && (
-        <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+      {preview && ytId && (
+        <>
+          <iframe title={`প্রিভিউ: ${video.title}`} aria-hidden tabIndex={-1}
+            src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1&modestbranding=1&loop=1&playlist=${ytId}`}
+            className="pointer-events-none absolute inset-0 h-full w-full border-0"
+            allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" />
+          <span className="absolute bottom-1.5 left-1.5 rounded bg-black/80 px-1.5 py-0.5 text-[11px] font-medium text-white">
+            প্রিভিউ চলছে
+          </span>
+        </>
+      )}
+      {video.durationSec > 0 && !preview && (
+        <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 py-0.5 text-[11px] font-medium text-white">
           {vcDurationBadge(video.durationSec)}
         </span>
       )}
-
       {progressPct > 0 && (
         <span className="absolute inset-x-0 bottom-0 h-1 bg-white/30" aria-hidden>
-          <span className="block h-full bg-red-600" style={{ width: `${Math.min(100, progressPct)}%` }} />
+          <span className="block h-full bg-[#ff0033]" style={{ width: `${Math.min(100, progressPct)}%` }} />
         </span>
       )}
     </span>
@@ -13924,19 +14038,21 @@ function VcVideoCard({ video, channel, actions, progressPct = 0, inWatchLater = 
         </button>
         <div className="min-w-0 flex-1">
           <button type="button" onClick={() => actions.onOpen(video)} className="block w-full text-left">
-            <span className="line-clamp-2 font-semibold leading-snug">{video.title}</span>
+            <span className="line-clamp-2 text-[16px] font-medium leading-[22px]">{video.title}</span>
           </button>
           <button type="button" onClick={() => channel && actions.onChannel(channel.id)}
-            className="mt-0.5 block text-left text-sm text-[var(--dim)] hover:text-[var(--text)]">
-            {channel?.name ?? ""}{video.isSample ? " · নমুনা" : ""}
+            className="mt-1 flex items-center gap-1 text-left text-[14px] leading-5 text-[var(--dim)] hover:text-[var(--text)]">
+            <span className="truncate">{channel?.name ?? ""}</span>
+            <BadgeCheck size={14} className="shrink-0 fill-[var(--dim)] text-[var(--bg)]" aria-label="যাচাই করা চ্যানেল" />
+            {video.isSample ? <span>· নমুনা</span> : null}
           </button>
-          <p className="text-sm text-[var(--dim)]">{vcViews(video.views)} • {vcTimeAgo(video.createdAt)}</p>
+          <p className="text-[14px] leading-5 text-[var(--dim)]">{vcViews(video.views)} • {vcTimeAgo(video.createdAt)}</p>
         </div>
         <div className="relative shrink-0">
           <button type="button" aria-label={`আরও অপশন: ${video.title}`} aria-expanded={menuOpen}
             onClick={() => setMenuOpen(!menuOpen)}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--hover)]">
-            <MoreVertical size={18} />
+            className="flex h-9 w-9 items-center justify-center rounded-full opacity-0 transition-opacity hover:bg-[var(--hover)] focus:opacity-100 group-hover:opacity-100">
+            <MoreVertical size={20} />
           </button>
           {menuOpen && (
             <div className="absolute right-0 top-9 z-30 w-52 rounded-xl border border-[var(--border)] bg-[var(--surface)] py-1.5 shadow-2xl">
@@ -13972,7 +14088,7 @@ function VcHorizontalCard({ video, channel, onOpen, onChannel, progressPct = 0 }
       </button>
       <div className="min-w-0 flex-1 py-0.5">
         <button type="button" onClick={() => onOpen(video)} className="block w-full text-left">
-          <span className="line-clamp-2 text-sm font-semibold leading-snug">{video.title}</span>
+          <span className="line-clamp-2 text-[14px] font-medium leading-5">{video.title}</span>
         </button>
         {onChannel && channel ? (
           <button type="button" onClick={() => onChannel(channel.id)}
@@ -14540,6 +14656,27 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
   const queryClient = useQueryClient();
   const channel = channelOf(video.channelId);
   const [descOpen, setDescOpen] = useState(false);
+  const [theater, setTheater] = useState(false);
+  const [watchMenu, setWatchMenu] = useState(false);
+  const [relatedChip, setRelatedChip] = useState("সব");
+  const [startOffset, setStartOffset] = useState(0);
+  const playerWrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (e.key === "/") { e.preventDefault(); document.getElementById("noor-header-search")?.focus(); }
+      else if (e.key === "k") { setPlayerStarted(true); setPlayerReload((n) => n + 1); }
+      else if (e.key === "f") { void playerWrapRef.current?.requestFullscreen?.().catch(() => undefined); }
+      else if (e.key === "m") { onMini(video); }
+      else if (e.key === "j") { setStartOffset((n) => Math.max(0, n - 10)); setPlayerStarted(true); setPlayerReload((n) => n + 1); }
+      else if (e.key === "l") { setStartOffset((n) => n + 10); setPlayerStarted(true); setPlayerReload((n) => n + 1); }
+      else if (e.key === "t") { setTheater((v) => !v); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [video.id]);
   const [saveOpen, setSaveOpen] = useState(false);
   // "চলছে না?" help state — panel renders in the side column, never over
   // the player, so YouTube settings stay clickable and playback continues.
@@ -14611,7 +14748,7 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
   const channelPlaylists = catalog.playlists.filter((p) => p.channelId === video.channelId);
 
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_402px]">
+    <div className={theater ? "grid items-start gap-5" : "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_402px]"}>
       <div className="min-w-0">
         {locked ? (
           <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
@@ -14629,13 +14766,15 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
             </div>
           </div>
         ) : (
+          <div ref={playerWrapRef} className={theater ? "mx-auto w-full max-w-[1600px]" : ""}>
           <NoorPlayer key={video.id} youtubeId={video.youtubeId} title={video.title}
             poster={video.thumbnailUrl}
-            startSec={startSec}
+            startSec={startSec + startOffset}
             host={playerHost} reloadNonce={playerReload}
             started={playerStarted || undefined}
             onPlayerState={setPlayerState}
             onProgress={saveProgress} />
+          </div>
         )}
         <h2 className="mt-3 text-[16px] font-medium leading-snug sm:text-[20px]">{video.title}</h2>
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -14686,7 +14825,37 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
           </div>
         </div>
 
-        <div className="mt-3 rounded-xl bg-[var(--surface)] p-3.5 text-sm">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <a href={`https://www.youtube.com/watch?v=${ytIdOf(video.youtubeId)}`} target="_blank" rel="noopener noreferrer"
+            aria-label="YouTube-এ খুলুন / ডাউনলোড অপশন"
+            className="flex items-center gap-1.5 rounded-full bg-[var(--surface2)] px-3.5 py-2 text-sm font-medium hover:bg-[var(--active)]">
+            <Download size={17} /> ডাউনলোড
+          </a>
+          <button type="button" aria-pressed={theater} onClick={() => setTheater(!theater)}
+            className="flex items-center gap-1.5 rounded-full bg-[var(--surface2)] px-3.5 py-2 text-sm font-medium hover:bg-[var(--active)]">
+            <MonitorPlay size={17} /> {theater ? "সাধারণ মোড" : "থিয়েটার মোড"} <span className="text-[var(--dim)]">(t)</span>
+          </button>
+          <span className="relative">
+            <button type="button" aria-label="আরও অপশন" aria-expanded={watchMenu} onClick={() => setWatchMenu(!watchMenu)}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--surface2)] hover:bg-[var(--active)]">
+              <MoreVertical size={18} />
+            </button>
+            {watchMenu && (
+              <span className="absolute right-0 top-11 z-30 block w-56 overflow-hidden rounded-xl bg-[var(--surface)] py-2 shadow-2xl">
+                {([
+                  ["পরে দেখুন-এ সেভ", () => actions.onWatchLater(video)],
+                  ["প্লেলিস্টে যোগ করুন", () => actions.onSave(video)],
+                  ["মিনিপ্লেয়ারে চালান (m)", () => onMini(video)],
+                  ["কীবোর্ড: k চালান, j/l ∓১০ সেকেন্ড, f ফুলস্ক্রিন, / খুঁজুন", () => toast("শর্টকাট: k, j, l, f, m, t, /")],
+                ] as [string, () => void][]).map(([label, fn]) => (
+                  <button key={label} type="button" onClick={() => { setWatchMenu(false); fn(); }}
+                    className="block w-full px-4 py-2 text-left text-sm hover:bg-[var(--hover)]">{label}</button>
+                ))}
+              </span>
+            )}
+          </span>
+        </div>
+        <div className="mt-3 rounded-xl bg-[var(--surface2)] p-3 text-sm hover:bg-[var(--active)]/60">
           <p className="font-semibold">
             {vcViews(views)} • {vcDateBn(video.createdAt)}
             {video.chapter && <span className="text-[var(--dim)]"> • {video.subject} · {video.chapter}</span>}
@@ -14838,6 +15007,14 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
             </ol>
           </div>
         )}
+        <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto" role="group" aria-label="সম্পর্কিত ভিডিওর ধরন">
+          {["সব", video.subject, channel?.name ?? "", "নতুন"].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).map((c) => (
+            <button key={c} type="button" aria-pressed={relatedChip === c} onClick={() => setRelatedChip(c)}
+              className={`shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium ${relatedChip === c ? "bg-[var(--text)] text-[var(--bg)]" : "bg-[var(--surface2)] hover:bg-[var(--active)]"}`}>
+              {c === "সব" ? "সব" : c === "নতুন" ? "নতুন আপলোড" : `আরও: ${c}`}
+            </button>
+          ))}
+        </div>
         <div className="mb-3 flex items-center gap-2">
           <h3 className="font-bold">এরপর দেখুন</h3>
           {!playlist && (
@@ -14849,7 +15026,7 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
           )}
         </div>
         <div className="space-y-3">
-          {related.map((v) => (
+          {(relatedChip === "সব" ? related : relatedChip === "নতুন" ? [...related].sort((a, b) => b.createdAt - a.createdAt) : related.filter((v) => v.subject === relatedChip || channelOf(v.channelId)?.name === relatedChip)).map((v) => (
             <VcHorizontalCard key={v.id} video={v} channel={channelOf(v.channelId)}
               onOpen={(vid) => onOpenVideo(vid, null)} onChannel={actions.onChannel} />
           ))}
@@ -14937,7 +15114,7 @@ function VcChannelPage({ token, channel, catalog, channelOf, actions, onOpenVide
     list.length === 0 ? (
       <p className="py-10 text-center text-[var(--dim)]">এই চ্যানেলে এখনো ভিডিও নেই। অ্যাডমিন Noor Studio থেকে ভিডিও সিঙ্ক করলে এখানে দেখা যাবে।</p>
     ) : (
-      <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4">
         {list.map((v) => (
           <VcVideoCard key={v.id} video={v} channel={channel} actions={actions}
             progressPct={progressOf(v)} inWatchLater={catalog.my.watchLaterIds.includes(v.id)} />
@@ -14968,7 +15145,7 @@ function VcChannelPage({ token, channel, catalog, channelOf, actions, onOpenVide
         </div>
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-1 border-b border-[var(--border)]" role="tablist" aria-label="চ্যানেলের ট্যাব">
-        {([["home", "হোম"], ["videos", "ভিডিও"], ["playlists", "প্লেলিস্ট"], ["about", "সম্পর্কে"]] as const).map(([v, label]) => (
+        {([["home", "হোম"], ["videos", "ভিডিও"], ["shorts", "Shorts"], ["playlists", "প্লেলিস্ট"], ["community", "কমিউনিটি"], ["about", "সম্পর্কে"]] as const).map(([v, label]) => (
           <button key={v} type="button" role="tab" aria-selected={tab === v} onClick={() => setTab(v)}
             className={`px-4 py-2.5 font-semibold ${tab === v ? "border-b-2 border-[var(--text)]" : "text-[var(--dim)] hover:text-[var(--text)]"}`}>
             {label}
@@ -15029,6 +15206,33 @@ function VcChannelPage({ token, channel, catalog, channelOf, actions, onOpenVide
               ))}
             </div>
             {grid(searched)}
+          </div>
+        )}
+        {tab === "shorts" && (
+          <div className="flex gap-3 overflow-x-auto pb-2">
+            {sorted.map((v) => (
+              <button key={v.id} type="button" onClick={() => onOpenVideo(v, null)}
+                aria-label={`Shorts: ${v.title}`} className="group w-40 shrink-0 text-left">
+                <span className="relative block aspect-[9/16] overflow-hidden rounded-xl bg-black">
+                  {v.thumbnailUrl && <img src={v.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                  <span className="absolute inset-0 flex items-center justify-center"><Play size={34} className="fill-white text-white drop-shadow" /></span>
+                </span>
+                <span className="mt-1.5 line-clamp-2 block text-sm font-medium leading-snug">{v.title}</span>
+                <span className="text-xs text-[var(--dim)]">{vcViews(v.views)}</span>
+              </button>
+            ))}
+            {sorted.length === 0 && <p className="py-10 text-[var(--dim)]">এই চ্যানেলে এখনো Shorts নেই।</p>}
+          </div>
+        )}
+        {tab === "community" && (
+          <div className="mx-auto max-w-2xl rounded-2xl border border-[var(--border)] p-5">
+            <div className="flex items-center gap-3">
+              <VcAvatar channel={channel} size={40} />
+              <div><p className="font-medium">{channel.name}</p>
+              <p className="text-xs text-[var(--dim)]">{channel.handle}</p></div>
+            </div>
+            <p className="mt-3 leading-relaxed">{channel.description || "নতুন ক্লাসের খবর এখানে পাবেন। সাবস্ক্রাইব করে বেল চালু রাখুন!"}</p>
+            <p className="mt-3 text-sm text-[var(--dim)]">আলোচনা করতে ডিসকাশন সেক্টরে যান — সেখানে পোস্ট, মন্তব্য আর বন্ধুদের সঙ্গে পড়াশোনা ভাগ করা যায়।</p>
           </div>
         )}
         {tab === "playlists" && (
@@ -15256,7 +15460,7 @@ function VcPlaylistPage({ token, user, playlist, catalog, channelOf, onOpenVideo
   );
 }
 
-type VcPage = "home" | "subs" | "library" | "history" | "watchLater" | "liked"
+type VcPage = "home" | "shorts" | "subs" | "library" | "history" | "watchLater" | "liked"
   | "playlists" | "search" | "channel" | "watch" | "playlist" | "study";
 
 function WatchMissing({ videoId, refetch, fetching }: {
@@ -15273,6 +15477,95 @@ function WatchMissing({ videoId, refetch, fetching }: {
     <p className="py-12 text-center text-[var(--dim)]">
       {fetching ? "ভিডিও লোড হচ্ছে…" : "ভিডিও পাওয়া যায়নি।"}
     </p>
+  );
+}
+
+function VcShortsPage({ catalog, channelOf, actions, toast }: {
+  catalog: VideoCatalog;
+  channelOf: (id: number) => VcChannel | undefined;
+  actions: VcCardActions;
+  toast: (msg: string) => void;
+}) {
+  const shorts = (() => {
+    const all = catalog.videos.filter((v) => ytIdOf(v.youtubeId));
+    const short = all.filter((v) => v.durationSec > 0 && v.durationSec <= 180);
+    return (short.length >= 3 ? short : all).slice(0, 30);
+  })();
+  const [activeId, setActiveId] = useState(0);
+  const [liked, setLiked] = useState<Record<number, boolean>>({});
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = wrapRef.current;
+    if (!root) return;
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) setActiveId(Number((e.target as HTMLElement).dataset.vid ?? 0));
+      }
+    }, { root, threshold: 0.65 });
+    root.querySelectorAll("[data-vid]").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [shorts.length]);
+  if (shorts.length === 0) {
+    return <p className="py-16 text-center text-[var(--dim)]">এখনো Shorts নেই। Noor Studio থেকে ভিডিও এলে এখানে দেখা যাবে।</p>;
+  }
+  return (
+    <div ref={wrapRef} aria-label="Shorts"
+      className="no-scrollbar mx-auto h-[calc(100dvh-9.5rem)] max-w-[460px] snap-y snap-mandatory overflow-y-auto md:h-[calc(100dvh-7rem)]">
+      {shorts.map((v) => {
+        const channel = channelOf(v.channelId);
+        const active = activeId === v.id || (activeId === 0 && v.id === shorts[0]?.id);
+        return (
+          <section key={v.id} data-vid={v.id} aria-label={`Shorts: ${v.title}`}
+            className="relative flex h-full snap-start items-stretch justify-center gap-3 py-2">
+            <div className="relative aspect-[9/16] max-h-full w-full max-w-[400px] overflow-hidden rounded-2xl bg-black">
+              {active ? (
+                <iframe key={v.id} title={v.title}
+                  src={`https://www.youtube-nocookie.com/embed/${ytIdOf(v.youtubeId)}?autoplay=1&mute=1&controls=1&rel=0&playsinline=1&loop=1&playlist=${ytIdOf(v.youtubeId)}`}
+                  className="absolute inset-0 h-full w-full border-0"
+                  allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin" />
+              ) : (
+                <button type="button" onClick={() => setActiveId(v.id)} aria-label={`Shorts চালান: ${v.title}`}
+                  className="absolute inset-0 block h-full w-full">
+                  {v.thumbnailUrl && <img src={v.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                  <span className="absolute inset-0 flex items-center justify-center">
+                    <Play size={52} className="fill-white text-white drop-shadow" />
+                  </span>
+                </button>
+              )}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-3 pt-10 text-white">
+                <button type="button" onClick={() => channel && actions.onChannel(channel.id)}
+                  className="pointer-events-auto flex items-center gap-2 text-left">
+                  <VcAvatar channel={channel} size={32} />
+                  <span className="text-sm font-medium">@{channel?.handle?.replace(/^@/, "") ?? channel?.name ?? ""}</span>
+                </button>
+                <p className="mt-1.5 line-clamp-2 text-sm leading-snug">{v.title}</p>
+              </div>
+            </div>
+            <div className="flex flex-col items-center justify-end gap-4 pb-4">
+              {([
+                [ThumbsUp, bn(v.likes + (liked[v.id] ? 1 : 0)), () => setLiked((m) => ({ ...m, [v.id]: !m[v.id] }))],
+                [ThumbsDown, "ডিসলাইক", () => toast("ডিসলাইক দেওয়া হয়েছে")],
+                [MessageCircle, bn(v.commentCount), () => actions.onOpen(v)],
+                [Share2, "শেয়ার", () => actions.onShare(v)],
+                [MoreVertical, "", () => actions.onWatchLater(v)],
+              ] as [LucideIcon, string, () => void][]).map(([Icon, label, fn], i) => (
+                <span key={i} className="flex flex-col items-center gap-1">
+                  <button type="button" aria-label={label || "আরও অপশন"} onClick={fn}
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--surface2)] hover:bg-[var(--active)]">
+                    <Icon size={22} className={i === 0 && liked[v.id] ? "fill-current" : ""} />
+                  </button>
+                  {label && <span className="text-xs font-medium">{label}</span>}
+                </span>
+              ))}
+              <button type="button" onClick={() => channel && actions.onChannel(channel.id)} aria-label={`চ্যানেল: ${channel?.name ?? ""}`}>
+                <VcAvatar channel={channel} size={40} />
+              </button>
+            </div>
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
@@ -15308,6 +15601,7 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
   const [toastMsg, setToastMsg] = useState("");
   const [miniVideo, setMiniVideo] = useState<VcVideo | null>(null);
   const [newPlaylistTitle, setNewPlaylistTitle] = useState("");
+  const [subsView, setSubsView] = useState<"grid" | "list">("grid");
   const [vcStack, setVcStack] = useState<{ page: VcPage; channelId: number; videoId: number; playlistId: number | null; searchQuery: string }[]>([]);
 
   const catalogQ = useQuery({
@@ -15317,7 +15611,7 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
   const shortsQ = useQuery({
     queryKey: ["explanationVideos", token],
     queryFn: () => api.explanationVideos({ token }),
-    enabled: page === "home" && Boolean(token),
+    enabled: (page === "home" || page === "shorts") && Boolean(token),
   });
   const catalog = catalogQ.data;
   const myPostsQ = useQuery({
@@ -15364,7 +15658,7 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
   useEffect(() => {
     if (!pageRequest || !isNewestIntent(pageRequest.nonce)) return;
     const target = pageRequest.page;
-    if (!user && target !== "home") { onRequireLogin?.(); return; }
+    if (!user && target !== "home" && target !== "shorts") { onRequireLogin?.(); return; }
     if (target === "home") { setSearchQuery(""); setChip("সব"); }
     setPage(target);
     window.scrollTo({ top: 0 });
@@ -15515,7 +15809,7 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
         <p className="font-bold">{emptyText}</p>
       </div>
     ) : (
-      <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4">
         {list.map((v) => (
           <VcVideoCard key={v.id} video={v} channel={channelOf(v.channelId)} actions={actions}
             progressPct={progressOf(v)} inWatchLater={catalog.my.watchLaterIds.includes(v.id)} />
@@ -15569,6 +15863,9 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
 
       <div className="mt-2 flex items-start gap-6">
         <div className="min-w-0 flex-1">
+          {page === "shorts" && (
+            <VcShortsPage catalog={catalog} channelOf={channelOf} actions={actions} toast={toast} />
+          )}
           {page === "home" && (
             <div>
               <div className="no-scrollbar sticky top-[6.75rem] sm:top-14 z-20 -mx-1 flex gap-2 overflow-x-auto bg-[var(--bg)]/97 px-1 py-2 backdrop-blur" role="group" aria-label="ভিডিওর ধরন বাছুন">
@@ -15604,9 +15901,7 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
                   <div className="flex gap-3 overflow-x-auto pb-2">
                     {(shortsQ.data?.videos ?? []).slice(0, 10).map((s) => (
                       <button key={s.key} type="button"
-                        onClick={() => s.videoId && window.dispatchEvent(new CustomEvent("noor-open-video", {
-                          detail: { url: s.videoId, title: s.title, subject: s.subject, chapter: "", description: s.questionText || s.title },
-                        }))}
+                        onClick={() => setPage("shorts")}
                         aria-label={`ব্যাখ্যা শর্টস: ${s.title}`}
                         className="group w-36 shrink-0 text-left sm:w-40">
                         <span className="flex aspect-[9/16] w-full flex-col items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#1e3a8a] to-[#0a1628] p-3 text-center text-white">
@@ -15669,10 +15964,29 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
                       </button>
                     ))}
                   </div>
-                  <h3 className="mb-3 mt-6 font-bold">সর্বশেষ ক্লাস</h3>
-                  {grid(
+                  <div className="mb-3 mt-6 flex items-center gap-2">
+                    <h3 className="font-bold">সর্বশেষ ক্লাস</h3>
+                    <span className="ml-auto flex rounded-full bg-[var(--surface2)] p-0.5" role="group" aria-label="দেখার ধরন">
+                      <button type="button" aria-label="গ্রিডে দেখুন" aria-pressed={subsView === "grid"} onClick={() => setSubsView("grid")}
+                        className={`flex h-8 w-9 items-center justify-center rounded-full ${subsView === "grid" ? "bg-[var(--text)] text-[var(--bg)]" : ""}`}>
+                        <LayoutGrid size={16} />
+                      </button>
+                      <button type="button" aria-label="তালিকায় দেখুন" aria-pressed={subsView === "list"} onClick={() => setSubsView("list")}
+                        className={`flex h-8 w-9 items-center justify-center rounded-full ${subsView === "list" ? "bg-[var(--text)] text-[var(--bg)]" : ""}`}>
+                        <List size={16} />
+                      </button>
+                    </span>
+                  </div>
+                  {subsView === "grid" ? grid(
                     feedVideos.filter((v) => subscribedChannels.some((c) => c.id === v.channelId)),
                     "সাবস্ক্রাইব করা চ্যানেলে এখনো ভিডিও নেই।",
+                  ) : (
+                    <div className="space-y-3">
+                      {feedVideos.filter((v) => subscribedChannels.some((c) => c.id === v.channelId)).map((v) => (
+                        <VcHorizontalCard key={v.id} video={v} channel={channelOf(v.channelId)}
+                          onOpen={actions.onOpen} onChannel={actions.onChannel} progressPct={progressOf(v)} />
+                      ))}
+                    </div>
                   )}
                 </>
               )}
