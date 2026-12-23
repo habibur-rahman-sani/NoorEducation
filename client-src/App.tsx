@@ -6,7 +6,7 @@ Activity, Archive, BarChart3, BookOpen, Bell, BellOff, BellRing, Bookmark, Calen
 ChevronRight, ChevronUp, CircleUserRound, Clapperboard, Clock, Crown, Download, Eye, EyeOff, FileText, Flag, Flame,
 GraduationCap, Heart, History, Home, LayoutGrid, List, ListVideo, Lock, LogOut, Maximize, Medal, Menu, MessageCircle,
 MessagesSquare, Mic, MonitorPlay, Moon, MoreVertical, Newspaper, NotebookPen, Pause, Pencil, Pin, Play, PlaySquare, Plus, Printer, RefreshCw, Repeat, Search, Settings, Share2, Shield,
-ShieldCheck, BadgeCheck, Shuffle, SlidersHorizontal, Snowflake, Sparkles, Star, Sun, Swords, Target, ThumbsDown, ThumbsUp, Timer,
+ShieldCheck, BadgeCheck, Ban as BanIcon, Shuffle, SlidersHorizontal, Snowflake, Sparkles, Star, Sun, Swords, Target, ThumbsDown, ThumbsUp, Timer,
 Trash2, TrendingUp, Trophy, Upload, UserPlus, Users, X, Zap, type LucideIcon,
 } from "lucide-react";
 type Actions = any;
@@ -961,24 +961,6 @@ export function App() {
   });
   const navGroups: { title: string; items: NavItem[] }[] = [
     {
-      title: "",
-      items: [
-        { label: "হোম", icon: Home, active: isHome && videoPage === "home", action: goHome },
-        videoNav("shorts", "Shorts", Zap),
-        videoNav("subs", "সাবস্ক্রিপশন", Users),
-      ],
-    },
-    {
-      title: "You",
-      items: [
-        videoNav("library", "You", CircleUserRound),
-        videoNav("history", "হিস্ট্রি", History),
-        videoNav("playlists", "প্লেলিস্ট", ListVideo),
-        videoNav("watchLater", "পরে দেখুন", Clock),
-        videoNav("liked", "পছন্দের ভিডিও", ThumbsUp),
-      ],
-    },
-    {
       title: "পড়াশোনা",
       items: [
         viewNav("qbank", "প্রশ্নব্যাংক", Archive),
@@ -1068,7 +1050,73 @@ export function App() {
           </div>
         </div>
       )}
-      {navGroups.map((group) => (
+      {/* YouTube order: Home, Shorts, You (expandable), Subscriptions (expandable), More */}
+      <div className="space-y-0.5">
+        {([
+          { label: "হোম", icon: Home, active: isHome && videoPage === "home", action: goHome },
+          videoNav("shorts", "Shorts", Zap),
+        ] as NavItem[]).map((item) => {
+          const Icon = item.icon;
+          return (
+            <button key={item.label} type="button" onClick={item.action} aria-current={item.active ? "page" : undefined}
+              className={`flex w-full items-center gap-6 rounded-[10px] px-3 py-2 text-left text-[14px] leading-5 hover:bg-[var(--hover)] ${item.active ? "bg-[var(--active)] font-medium" : "font-normal"}`}>
+              <Icon size={22} className="shrink-0" /> {item.label}
+            </button>
+          );
+        })}
+        <div className="flex items-center">
+          <button type="button" onClick={videoNav("library", "You", CircleUserRound).action}
+            aria-current={isHome && videoPage === "library" ? "page" : undefined}
+            className={`flex flex-1 items-center gap-6 rounded-[10px] px-3 py-2 text-left text-[14px] leading-5 hover:bg-[var(--hover)] ${isHome && videoPage === "library" ? "bg-[var(--active)] font-medium" : ""}`}>
+            <CircleUserRound size={22} className="shrink-0" /> You
+          </button>
+          <button type="button" aria-label={collapsedGroups["You"] ? "You মেনু খুলুন" : "You মেনু বন্ধ করুন"}
+            aria-expanded={!collapsedGroups["You"]}
+            onClick={() => setCollapsedGroups((g) => ({ ...g, You: !g["You"] }))}
+            className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-[var(--hover)]">
+            <ChevronDown size={18} className={`transition-transform ${collapsedGroups["You"] ? "-rotate-90" : ""}`} />
+          </button>
+        </div>
+        {!collapsedGroups["You"] && (
+          <div className="ml-4 space-y-0.5 border-l border-[var(--border)] pl-1">
+            {[videoNav("history", "হিস্ট্রি", History), videoNav("playlists", "প্লেলিস্ট", ListVideo),
+              videoNav("watchLater", "পরে দেখুন", Clock), videoNav("liked", "পছন্দের ভিডিও", ThumbsUp)].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button key={item.label} type="button" onClick={item.action} aria-current={item.active ? "page" : undefined}
+                  className={`flex w-full items-center gap-5 rounded-[10px] px-3 py-2 text-left text-[14px] leading-5 hover:bg-[var(--hover)] ${item.active ? "bg-[var(--active)] font-medium" : ""}`}>
+                  <Icon size={20} className="shrink-0" /> {item.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <div className="flex items-center">
+          <button type="button" onClick={videoNav("subs", "সাবস্ক্রিপশন", Users).action}
+            aria-current={isHome && videoPage === "subs" ? "page" : undefined}
+            className={`flex flex-1 items-center gap-6 rounded-[10px] px-3 py-2 text-left text-[14px] leading-5 hover:bg-[var(--hover)] ${isHome && videoPage === "subs" ? "bg-[var(--active)] font-medium" : ""}`}>
+            <Users size={22} className="shrink-0" /> সাবস্ক্রিপশন
+          </button>
+          <button type="button" aria-label={collapsedGroups["subs"] ? "সাবস্ক্রিপশন তালিকা খুলুন" : "সাবস্ক্রিপশন তালিকা বন্ধ করুন"}
+            aria-expanded={!collapsedGroups["subs"]}
+            onClick={() => setCollapsedGroups((g) => ({ ...g, subs: !g["subs"] }))}
+            className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-[var(--hover)]">
+            <ChevronDown size={18} className={`transition-transform ${collapsedGroups["subs"] ? "-rotate-90" : ""}`} />
+          </button>
+        </div>
+        {!collapsedGroups["subs"] && subscribedChannels.length > 0 && (
+          <div className="ml-4 space-y-0.5 border-l border-[var(--border)] pl-1">
+            {subscribedChannels.map(channelRow)}
+          </div>
+        )}
+        <button type="button" aria-expanded={!collapsedGroups["more"]}
+          onClick={() => setCollapsedGroups((g) => ({ ...g, more: !g["more"] }))}
+          className="flex w-full items-center gap-6 rounded-[10px] px-3 py-2 text-left text-[14px] leading-5 hover:bg-[var(--hover)]">
+          <MoreVertical size={22} className="shrink-0" /> আরও
+          <ChevronDown size={16} className={`ml-auto text-[var(--dim)] transition-transform ${collapsedGroups["more"] ? "-rotate-90" : ""}`} />
+        </button>
+      </div>
+      {!collapsedGroups["more"] && navGroups.map((group) => (
         <div key={group.title || "main"} className={group.title ? "mt-2 border-t border-[var(--border)] pt-2" : ""}>
           {group.title && groupHeader(group.title)}
           {!collapsedGroups[group.title] && (
@@ -1087,12 +1135,6 @@ export function App() {
           )}
         </div>
       ))}
-      {user && subscribedChannels.length > 0 && (
-        <div className="mt-2 border-t border-[var(--border)] pt-2">
-          {groupHeader("সাবস্ক্রাইব করা চ্যানেল")}
-          {!collapsedGroups["সাবস্ক্রাইব করা চ্যানেল"] && subscribedChannels.map(channelRow)}
-        </div>
-      )}
       {allChannels.length > 0 && (
         <div className="mt-2 border-t border-[var(--border)] pt-2">
           {groupHeader("বিষয়ের চ্যানেল")}
@@ -14037,6 +14079,10 @@ interface VcCardActions {
   onSave: (video: VcVideo) => void;
   onShare: (video: VcVideo) => void;
   onNotInterested: (video: VcVideo) => void;
+  onQueue?: (video: VcVideo) => void;
+  onDownload?: (video: VcVideo) => void;
+  onDontRecommend?: (video: VcVideo) => void;
+  onReport?: (video: VcVideo) => void;
 }
 
 function VcVideoCard({ video, channel, actions, progressPct = 0, inWatchLater = false }: {
@@ -14075,17 +14121,21 @@ function VcVideoCard({ video, channel, actions, progressPct = 0, inWatchLater = 
             <MoreVertical size={20} />
           </button>
           {menuOpen && (
-            <div className="absolute right-0 top-9 z-30 w-52 rounded-xl border border-[var(--border)] bg-[var(--surface)] py-1.5 shadow-2xl">
+            <div className="absolute right-0 top-9 z-30 w-64 rounded-xl border border-[var(--border)] bg-[var(--surface)] py-2 shadow-2xl" role="menu">
               {([
-                [inWatchLater ? "পরে দেখুন থেকে সরান" : "পরে দেখুন", () => actions.onWatchLater(video)],
-                ["প্লেলিস্টে যোগ করুন", () => actions.onSave(video)],
-                ["শেয়ার করুন", () => actions.onShare(video)],
-                ["আগ্রহ নেই", () => actions.onNotInterested(video)],
-              ] as [string, () => void][]).map(([label, fn]) => (
-                <button key={label} type="button"
+                [ListVideo, "কিউতে যোগ করুন", () => actions.onQueue?.(video)],
+                [Clock, inWatchLater ? "পরে দেখুন থেকে সরান" : "পরে দেখুন-এ সেভ করুন", () => actions.onWatchLater(video)],
+                [Bookmark, "প্লেলিস্টে সেভ করুন", () => actions.onSave(video)],
+                [Download, "ডাউনলোড", () => actions.onDownload?.(video)],
+                [Share2, "শেয়ার করুন", () => actions.onShare(video)],
+                [EyeOff, "আগ্রহ নেই", () => actions.onNotInterested(video)],
+                [BanIcon, "এই চ্যানেল সুপারিশ করবেন না", () => actions.onDontRecommend?.(video)],
+                [Flag, "রিপোর্ট করুন", () => actions.onReport?.(video)],
+              ] as [LucideIcon, string, () => void][]).map(([Icon, label, fn]) => (
+                <button key={label} type="button" role="menuitem"
                   onClick={() => { setMenuOpen(false); fn(); }}
-                  className="block w-full px-4 py-2 text-left text-sm hover:bg-[var(--hover)]">
-                  {label}
+                  className="flex w-full items-center gap-3.5 px-4 py-2 text-left text-[14px] hover:bg-[var(--hover)]">
+                  <Icon size={19} className="shrink-0" /> {label}
                 </button>
               ))}
             </div>
@@ -14863,6 +14913,8 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
             {watchMenu && (
               <span className="absolute right-0 top-11 z-30 block w-56 overflow-hidden rounded-xl bg-[var(--surface)] py-2 shadow-2xl">
                 {([
+                  ["সেভ করুন", () => (user ? setSaveOpen(true) : onRequireLogin?.())],
+                  ["রিপোর্ট করুন", () => actions.onReport?.(video)],
                   ["পরে দেখুন-এ সেভ", () => actions.onWatchLater(video)],
                   ["প্লেলিস্টে যোগ করুন", () => actions.onSave(video)],
                   ["মিনিপ্লেয়ারে চালান (m)", () => onMini(video)],
@@ -14892,7 +14944,26 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
                   ))}
                 </p>
               )}
-              <p className="text-xs text-[var(--dim)]">ভিডিও সোর্স: YouTube · নূর এডুকেশনের প্লেয়ারে চলছে</p>
+              <div className="mt-3 border-t border-[var(--border)] pt-3">
+                <p className="font-bold">ভিডিওর বিবরণ</p>
+                <dl className="mt-2 space-y-1.5">
+                  <div className="flex gap-4"><dt className="w-24 shrink-0 text-[var(--dim)]">তারিখ</dt><dd className="font-medium">{vcDateBn(video.createdAt)}</dd></div>
+                  <div className="flex gap-4"><dt className="w-24 shrink-0 text-[var(--dim)]">ভিউ</dt><dd className="font-medium">{bn(views)}</dd></div>
+                  <div className="flex gap-4"><dt className="w-24 shrink-0 text-[var(--dim)]">লাইক</dt><dd className="font-medium">{bn(video.likes)}</dd></div>
+                  {video.subject && <div className="flex gap-4"><dt className="w-24 shrink-0 text-[var(--dim)]">বিষয়</dt><dd className="font-medium">{video.subject}{video.chapter ? ` · ${video.chapter}` : ""}</dd></div>}
+                </dl>
+                {channel && (
+                  <button type="button" onClick={() => actions.onChannel(channel.id)}
+                    className="mt-3 flex items-center gap-2.5 text-left">
+                    <VcAvatar channel={channel} size={36} />
+                    <span className="leading-tight">
+                      <span className="block font-bold">{channel.name}</span>
+                      <span className="block text-xs text-[var(--dim)]">{bn(channel.subscribers)} সাবস্ক্রাইবার</span>
+                    </span>
+                  </button>
+                )}
+                <p className="mt-2 text-xs text-[var(--dim)]">ভিডিও সোর্স: YouTube · নূর এডুকেশনের প্লেয়ারে চলছে। প্লেয়ারের সেটিংস (স্পিড, কোয়ালিটি) প্লেয়ারের নিজের ⚙ বাটনেই আছে।</p>
+              </div>
             </div>
           )}
           <button type="button" onClick={() => setDescOpen(!descOpen)} aria-expanded={descOpen}
@@ -15622,6 +15693,12 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
   const [miniVideo, setMiniVideo] = useState<VcVideo | null>(null);
   const [newPlaylistTitle, setNewPlaylistTitle] = useState("");
   const [subsView, setSubsView] = useState<"grid" | "list">("grid");
+  const [hiddenChannels, setHiddenChannels] = useState<number[]>(() => {
+    try { return JSON.parse(localStorage.getItem("noor_hidden_channels") ?? "[]") as number[]; } catch { return []; }
+  });
+  const [histFilter, setHistFilter] = useState<"all" | "videos" | "shorts">("all");
+  const [histSearch, setHistSearch] = useState("");
+  const [libChip, setLibChip] = useState("সাম্প্রতিক");
   const [vcStack, setVcStack] = useState<{ page: VcPage; channelId: number; videoId: number; playlistId: number | null; searchQuery: string }[]>([]);
 
   const catalogQ = useQuery({
@@ -15790,8 +15867,19 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
     onSave: (v) => { if (!requireLogin()) setSaveVideo(v); },
     onShare: share,
     onNotInterested: (v) => { if (!requireLogin()) notInterestedMut.mutate(v); },
+    onQueue: (v) => { setQueueIds((q) => (q.includes(v.id) ? q : [...q, v.id])); toast("কিউতে যোগ হয়েছে — ভিডিও খুললে পরপর চলবে"); },
+    onDownload: (v) => { window.open(`https://www.youtube.com/watch?v=${ytIdOf(v.youtubeId)}`, "_blank", "noopener"); toast("YouTube-এ ডাউনলোড অপশন খুলল"); },
+    onDontRecommend: (v) => {
+      setHiddenChannels((h) => {
+        const next = h.includes(v.channelId) ? h : [...h, v.channelId];
+        try { localStorage.setItem("noor_hidden_channels", JSON.stringify(next)); } catch { /* ignore */ }
+        return next;
+      });
+      toast("ঠিক আছে, এই চ্যানেলের ভিডিও আর ফিডে দেখাব না");
+    },
+    onReport: (v) => { toast(`রিপোর্ট পাঠানো হয়েছে: ${v.title}`); if (!requireLogin()) notInterestedMut.mutate(v); },
   };
-  const feedVideos = catalog.videos.filter((v) => !catalog.my.notInterestedIds.includes(v.id));
+  const feedVideos = catalog.videos.filter((v) => !catalog.my.notInterestedIds.includes(v.id) && !hiddenChannels.includes(v.channelId));
   const subjects = [...new Set(catalog.channels.map((c) => c.subject).filter(Boolean))];
   const chips = ["সব", "নতুন", "জনপ্রিয়", ...subjects];
   const chipped = chip === "সব" ? feedVideos
@@ -16020,14 +16108,14 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
                   {(user?.name ?? "আ").slice(0, 1)}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-2xl font-bold">You</h2>
+                  <h2 className="text-[28px] font-bold leading-tight">{user?.name ?? "You"}</h2>
                   <p className="mt-0.5 text-sm text-[var(--dim)]">
-                    {user ? `${user.name} · ${TRACK_BN[user.track] ?? user.track}${user.examYear ? ` ${bn(user.examYear)}` : ""}` : "আপনার দেখা ভিডিও, পছন্দ আর পোস্ট — সব এখানে"}
+                    {user ? `@${user.name.replace(/\s+/g, "").toLowerCase()} · ${TRACK_BN[user.track] ?? user.track}${user.examYear ? ` ${bn(user.examYear)}` : ""}` : "আপনার দেখা ভিডিও, পছন্দ আর পোস্ট — সব এখানে"}
                   </p>
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     <button type="button" onClick={() => goView?.("profile")}
-                      className="rounded-full bg-[var(--surface2)] px-4 py-1.5 text-sm font-semibold hover:bg-[var(--active)]">
-                      প্রোফাইল দেখুন
+                      className="rounded-full bg-[var(--text)] px-4 py-1.5 text-sm font-semibold text-[var(--bg)] hover:opacity-85">
+                      চ্যানেল দেখুন
                     </button>
                     <button type="button" onClick={() => goView?.("myDashboard")}
                       className="rounded-full bg-[var(--surface2)] px-4 py-1.5 text-sm font-semibold hover:bg-[var(--active)]">
@@ -16040,6 +16128,59 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
                   </div>
                 </div>
               </div>
+              <section aria-label="লাইব্রেরি">
+                <h3 className="mb-3 text-lg font-bold">লাইব্রেরি</h3>
+                <div className="mb-4 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="লাইব্রেরি ফিল্টার">
+                  {["সাম্প্রতিক", "ডাউনলোড করা", "প্লেলিস্ট", "কোর্স"].map((c) => (
+                    <button key={c} type="button" aria-pressed={libChip === c} onClick={() => setLibChip(c)}
+                      className={`shrink-0 rounded-lg px-3.5 py-1.5 text-sm font-medium ${libChip === c ? "bg-[var(--text)] font-bold text-[var(--bg)]" : "bg-[var(--surface2)] hover:bg-[var(--active)]"}`}>
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-1 gap-x-4 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
+                  {([
+                    ["সেভ করা Shorts", "Private · প্লেলিস্ট", () => goPage("shorts"), historyVideos[0]],
+                    ["পরে দেখুন", "Private · প্লেলিস্ট", () => goPage("watchLater"), watchLaterVideos[0]],
+                    ["আপনার ভিডিও", "আপনার পোস্ট ও আপলোড", () => goView?.("discussion"), undefined],
+                    ["পছন্দের ভিডিও", "Private · প্লেলিস্ট", () => goPage("liked"), likedVideos[0]],
+                  ] as [string, string, () => void, VcVideo | undefined][]).map(([label, sub, act, cover]) => (
+                    <div key={label} className="group relative min-w-0">
+                      <button type="button" onClick={act} aria-label={label} className="block w-full text-left">
+                        <span className="relative block pt-1.5">
+                          <span className="absolute inset-x-2 top-0 h-full rounded-xl bg-[var(--surface2)]" aria-hidden />
+                          {cover ? (
+                            <VcThumb video={cover} channel={channelOf(cover.channelId)} className="relative aspect-video w-full rounded-xl" />
+                          ) : (
+                            <span className="relative flex aspect-video w-full items-center justify-center rounded-xl bg-[var(--surface2)] text-[var(--dim)]">
+                              <PlaySquare size={40} />
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-2.5 block text-[16px] font-medium leading-snug">{label}</span>
+                        <span className="block text-sm text-[var(--dim)]">{sub}</span>
+                      </button>
+                      <button type="button" onClick={act} className="mt-0.5 text-sm font-medium text-[var(--dim)] hover:text-[var(--text)]">
+                        পুরো প্লেলিস্ট দেখুন
+                      </button>
+                    </div>
+                  ))}
+                  {[...myPlaylists, ...officialPlaylists].slice(0, 2).map((pl) => (
+                    <VcPlaylistCard key={pl.id} playlist={pl} catalog={catalog} channelOf={channelOf}
+                      onOpen={openPlaylist} onPlayAll={playAll} />
+                  ))}
+                  <div className="group relative min-w-0">
+                    <button type="button" aria-label="ডাউনলোড" onClick={() => toast("ডাউনলোড YouTube অ্যাপে হয় — ভিডিওর ⋮ মেনু থেকে ডাউনলোড বেছে নিন")}
+                      className="block w-full text-left">
+                      <span className="flex aspect-video w-full items-center justify-center rounded-xl bg-[var(--surface2)]">
+                        <Download size={44} />
+                      </span>
+                      <span className="mt-2.5 block text-[16px] font-medium leading-snug">ডাউনলোড</span>
+                      <span className="block text-sm text-[var(--dim)]">অফলাইনে দেখার জন্য</span>
+                    </button>
+                  </div>
+                </div>
+              </section>
               <section aria-label="আমার পড়াশোনা">
                 <h3 className="mb-3 font-bold">আমার পড়াশোনা</h3>
                 <div className="flex flex-wrap gap-2">
@@ -16060,16 +16201,30 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
               <section aria-label="হিস্ট্রি">
                 <div className="mb-3 flex items-center gap-2">
                   <h3 className="flex items-center gap-2 font-bold"><History size={18} /> হিস্ট্রি</h3>
-                  <button type="button" onClick={() => goPage("history")}
-                    className="ml-auto text-sm font-bold text-[var(--accent)]">সব দেখুন →</button>
+                  <span className="ml-auto flex items-center gap-2">
+                    <button type="button" onClick={() => goPage("history")}
+                      className="rounded-full border border-[var(--border)] px-4 py-1.5 text-sm font-semibold hover:bg-[var(--hover)]">সব দেখুন</button>
+                    <button type="button" aria-label="হিস্ট্রি বামে স্ক্রল করুন"
+                      onClick={() => document.getElementById("you-history-row")?.scrollBy({ left: -360, behavior: "smooth" })}
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] hover:bg-[var(--hover)]">
+                      <ChevronLeft size={18} />
+                    </button>
+                    <button type="button" aria-label="হিস্ট্রি ডানে স্ক্রল করুন"
+                      onClick={() => document.getElementById("you-history-row")?.scrollBy({ left: 360, behavior: "smooth" })}
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] hover:bg-[var(--hover)]">
+                      <ChevronRight size={18} />
+                    </button>
+                  </span>
                 </div>
                 {historyVideos.length === 0
                   ? <p className="text-sm text-[var(--dim)]">যে ক্লাস দেখবেন, তা এখানে জমা হবে।</p>
                   : (
-                    <div className="grid grid-cols-1 gap-x-4 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
-                      {historyVideos.slice(0, 3).map((v) => (
-                        <VcVideoCard key={v.id} video={v} channel={channelOf(v.channelId)} actions={actions}
-                          progressPct={progressOf(v)} inWatchLater={catalog.my.watchLaterIds.includes(v.id)} />
+                    <div id="you-history-row" className="no-scrollbar flex gap-4 overflow-x-auto pb-2">
+                      {historyVideos.slice(0, 12).map((v) => (
+                        <div key={v.id} className="w-72 shrink-0 sm:w-80">
+                          <VcVideoCard video={v} channel={channelOf(v.channelId)} actions={actions}
+                            progressPct={progressOf(v)} inWatchLater={catalog.my.watchLaterIds.includes(v.id)} />
+                        </div>
                       ))}
                     </div>
                   )}
@@ -16152,34 +16307,119 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
             </div>
           )}
 
-          {page === "history" && (
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-bold">দেখার হিস্ট্রি</h2>
-                <span className="ml-auto flex flex-wrap gap-2">
+          {page === "history" && (() => {
+            const needle = histSearch.trim().toLowerCase();
+            const histEntries = catalog.my.history
+              .map((h) => ({ h, v: videoOf(h.videoId) }))
+              .filter((x): x is { h: typeof x.h; v: VcVideo } => Boolean(x.v))
+              .filter(({ v }) => !needle || (v.title + " " + (channelOf(v.channelId)?.name ?? "")).toLowerCase().includes(needle));
+            const todayKeyStr = new Date().toDateString();
+            const groups: [string, typeof histEntries][] = [
+              ["আজ", histEntries.filter(({ h }) => new Date(h.updatedAt).toDateString() === todayKeyStr)],
+              ["আগের", histEntries.filter(({ h }) => new Date(h.updatedAt).toDateString() !== todayKeyStr)],
+            ];
+            return (
+            <div className="flex flex-col gap-8 lg:flex-row">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-[32px] font-bold leading-tight">দেখার হিস্ট্রি</h2>
+                <div className="mt-4 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="হিস্ট্রি ফিল্টার">
+                  {([["all", "সব"], ["videos", "ভিডিও"], ["shorts", "Shorts"]] as const).map(([v, label]) => (
+                    <button key={v} type="button" aria-pressed={histFilter === v} onClick={() => setHistFilter(v)}
+                      className={`shrink-0 rounded-lg px-3.5 py-1.5 text-sm font-medium ${histFilter === v ? "bg-[var(--text)] font-bold text-[var(--bg)]" : "bg-[var(--surface2)] hover:bg-[var(--active)]"}`}>
+                      {label}
+                    </button>
+                  ))}
+                  {["পডকাস্ট", "মিউজিক"].map((label) => (
+                    <span key={label} className="shrink-0 rounded-lg bg-[var(--surface2)] px-3.5 py-1.5 text-sm text-[var(--dim)]" title="এই সেক্টরে এখনো নেই">{label}</span>
+                  ))}
+                </div>
+                {catalog.my.historyPaused && (
+                  <p className="mt-3 rounded-xl bg-amber-500/10 px-4 py-2.5 text-sm text-amber-300">
+                    হিস্ট্রি রাখা বন্ধ আছে — এখন যে ক্লাস দেখবেন তা হিস্ট্রিতে জমা হবে না।
+                  </p>
+                )}
+                {histFilter !== "videos" && (shortsQ.data?.videos.length ?? 0) > 0 && (
+                  <section aria-label="Shorts হিস্ট্রি" className="mt-6">
+                    <h3 className="mb-3 flex items-center gap-2 text-lg font-bold">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-600 text-white"><Zap size={15} className="fill-white" /></span>
+                      Shorts
+                    </h3>
+                    <div className="flex gap-3 overflow-x-auto pb-2">
+                      {(shortsQ.data?.videos ?? []).slice(0, 8).map((sh) => (
+                        <button key={sh.key} type="button" onClick={() => setPage("shorts")}
+                          aria-label={`Shorts: ${sh.title}`} className="w-36 shrink-0 text-left sm:w-40">
+                          <span className="flex aspect-[9/16] w-full flex-col items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#1e3a8a] to-[#0a1628] p-3 text-center text-white">
+                            <Play size={28} className="fill-white" aria-hidden />
+                            <span className="line-clamp-4 text-sm font-semibold leading-snug">{sh.title}</span>
+                          </span>
+                          <span className="mt-1.5 line-clamp-2 block text-sm font-medium leading-snug">{sh.title}</span>
+                          <span className="text-xs text-[var(--dim)]">{vcViews(sh.viewCount)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+                {histFilter !== "shorts" && groups.map(([label, entries]) => entries.length > 0 && (
+                  <section key={label} aria-label={`${label} দেখা ভিডিও`} className="mt-7">
+                    <h3 className="mb-3 text-lg font-bold">{label}</h3>
+                    <div className="max-w-3xl space-y-3">
+                      {entries.map(({ v }) => (
+                        <div key={v.id} className="flex items-start gap-2">
+                          <div className="min-w-0 flex-1">
+                            <VcHorizontalCard video={v} channel={channelOf(v.channelId)}
+                              onOpen={(vid) => openVideo(vid, null)} onChannel={openChannel}
+                              progressPct={progressOf(v)} />
+                          </div>
+                          <button type="button" aria-label={`হিস্ট্রি থেকে সরান: ${v.title}`}
+                            onClick={() => clearHistoryMut.mutate(v.id)}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--hover)]">
+                            <X size={16} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+                {histEntries.length === 0 && (
+                  <p className="mt-8 text-[var(--dim)]">
+                    {needle ? "খোঁজার সঙ্গে মিলে এমন ভিডিও হিস্ট্রিতে নেই।" : "এখনো কোনো ক্লাস দেখেননি। হোম থেকে ক্লাস দেখা শুরু করুন!"}
+                  </p>
+                )}
+              </div>
+              <aside className="w-full shrink-0 lg:w-72" aria-label="হিস্ট্রি ব্যবস্থাপনা">
+                <label className="flex items-center gap-3 border-b border-[var(--border)] pb-2">
+                  <Search size={20} className="shrink-0 text-[var(--dim)]" />
+                  <span className="sr-only">হিস্ট্রিতে খুঁজুন</span>
+                  <input value={histSearch} onChange={(e) => setHistSearch(e.target.value)}
+                    placeholder="হিস্ট্রিতে খুঁজুন"
+                    className="w-full bg-transparent text-[15px] outline-none placeholder:text-[var(--dim)]" />
+                </label>
+                <div className="mt-4 space-y-1">
                   <button type="button" disabled={historyVideos.length === 0}
                     onClick={() => clearHistoryMut.mutate(null)}
-                    className="flex items-center gap-1.5 rounded-full bg-[var(--surface2)] px-4 py-2 text-sm font-semibold disabled:opacity-40">
-                    <Trash2 size={15} /> সব হিস্ট্রি মুছুন
+                    className="flex w-full items-center gap-3.5 rounded-full px-3 py-2.5 text-left text-[14px] font-medium hover:bg-[var(--hover)] disabled:opacity-40">
+                    <Trash2 size={20} /> সব হিস্ট্রি মুছে ফেলুন
                   </button>
                   <button type="button" onClick={() => pauseHistoryMut.mutate(!catalog.my.historyPaused)}
                     aria-pressed={catalog.my.historyPaused}
-                    className="flex items-center gap-1.5 rounded-full bg-[var(--surface2)] px-4 py-2 text-sm font-semibold">
-                    {catalog.my.historyPaused ? <Play size={15} /> : <Pause size={15} />}
+                    className="flex w-full items-center gap-3.5 rounded-full px-3 py-2.5 text-left text-[14px] font-medium hover:bg-[var(--hover)]">
+                    {catalog.my.historyPaused ? <Play size={20} /> : <Pause size={20} />}
                     {catalog.my.historyPaused ? "হিস্ট্রি রাখা চালু করুন" : "হিস্ট্রি রাখা বন্ধ করুন"}
                   </button>
-                </span>
-              </div>
-              {catalog.my.historyPaused && (
-                <p className="mt-3 rounded-xl bg-amber-500/10 px-4 py-2.5 text-sm text-amber-300">
-                  হিস্ট্রি রাখা বন্ধ আছে — এখন যে ক্লাস দেখবেন তা হিস্ট্রিতে জমা হবে না।
-                </p>
-              )}
-              <div className="mt-5 max-w-3xl">
-                {horizontalList(historyVideos, "এখনো কোনো ক্লাস দেখেননি। হোম থেকে ক্লাস দেখা শুরু করুন!", true)}
-              </div>
+                  <button type="button" onClick={() => goView?.("settings")}
+                    className="flex w-full items-center gap-3.5 rounded-full px-3 py-2.5 text-left text-[14px] font-medium hover:bg-[var(--hover)]">
+                    <Settings size={20} /> সব হিস্ট্রি পরিচালনা করুন
+                  </button>
+                  <div className="space-y-0.5 pl-12 pt-1 text-[14px] text-[var(--dim)]">
+                    <button type="button" onClick={() => goView?.("discussion")} className="block py-1 hover:text-[var(--text)]">মন্তব্য</button>
+                    <button type="button" onClick={() => goView?.("discussion")} className="block py-1 hover:text-[var(--text)]">পোস্ট</button>
+                    <button type="button" onClick={() => goPage("library")} className="block py-1 hover:text-[var(--text)]">লাইভ চ্যাট</button>
+                  </div>
+                </div>
+              </aside>
             </div>
-          )}
+            );
+          })()}
 
           {page === "watchLater" && (
             <div>
@@ -16404,7 +16644,7 @@ const VC_VIS_BN: Record<string, string> = { public: "পাবলিক", premiu
 
 function AdminStudio({ token }: { token: string }) {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"dashboard" | "content" | "sync" | "channels" | "playlists" | "comments">("dashboard");
+  const [tab, setTab] = useState<"dashboard" | "content" | "sync" | "channels" | "playlists" | "comments" | "analytics" | "customization" | "settings">("dashboard");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const studio = useQuery({ queryKey: ["studio", token], queryFn: () => api.studioOverview({ token }) });
@@ -16630,8 +16870,11 @@ function AdminStudio({ token }: { token: string }) {
     && (!contentVis || v.visibility === contentVis));
   const officialPlaylists = d.playlists.filter((p) => p.ownerId === null);
   const tabs = [
-    ["dashboard", "ড্যাশবোর্ড"], ["content", "কনটেন্ট"], ["sync", "ভিডিও সিঙ্ক"],
-    ["channels", "চ্যানেল"], ["playlists", "প্লেলিস্ট"], ["comments", "মন্তব্য"],
+    ["dashboard", "ড্যাশবোর্ড", LayoutGrid], ["content", "কনটেন্ট", PlaySquare],
+    ["analytics", "অ্যানালিটিক্স", BarChart3], ["comments", "মন্তব্য", MessageCircle],
+    ["sync", "ভিডিও যোগ করুন", Upload], ["channels", "চ্যানেল", Users],
+    ["playlists", "প্লেলিস্ট", ListVideo], ["customization", "কাস্টমাইজেশন", Pencil],
+    ["settings", "সেটিংস", Settings],
   ] as const;
 
   return (
@@ -16647,14 +16890,23 @@ function AdminStudio({ token }: { token: string }) {
       </div>
       {notice && <p role="status" className="mt-4 rounded-xl bg-green-500/10 px-4 py-2 text-sm text-green-300">{notice}</p>}
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-500/10 px-4 py-2 text-sm text-red-300">{error}</p>}
-      <div className="mt-4 flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="Noor Studio ট্যাব">
-        {tabs.map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-            className={`whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium ${tab === key ? "bg-[var(--accent)] font-bold text-[var(--on-accent)]" : "bg-[var(--surface)] text-[var(--dim)]"}`}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <div className="mt-4 flex flex-col gap-5 lg:flex-row">
+        <nav aria-label="Noor Studio মেনু" className="flex shrink-0 gap-1 overflow-x-auto pb-1 lg:w-52 lg:flex-col lg:overflow-visible lg:border-r lg:border-[var(--border)] lg:pr-3">
+          <div className="mb-2 hidden items-center gap-2.5 px-2 lg:flex">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-red-600 font-bold text-white">N</span>
+            <span className="leading-tight">
+              <span className="block text-sm font-bold">NoorEducation</span>
+              <span className="block text-xs text-[var(--dim)]">Studio · yt-exact-v2</span>
+            </span>
+          </div>
+          {tabs.map(([key, label, Icon]) => (
+            <button key={key} type="button" aria-current={tab === key ? "page" : undefined} onClick={() => setTab(key)}
+              className={`flex shrink-0 items-center gap-3.5 whitespace-nowrap rounded-[10px] px-3 py-2.5 text-left text-[14px] hover:bg-[var(--hover)] ${tab === key ? "bg-[var(--active)] font-semibold" : ""}`}>
+              <Icon size={20} className="shrink-0" /> {label}
+            </button>
+          ))}
+        </nav>
+        <div className="min-w-0 flex-1">
 
       {tab === "dashboard" && (
         <div className="mt-4">
@@ -17398,6 +17650,75 @@ function AdminStudio({ token }: { token: string }) {
         </div>
       )}
 
+      {tab === "analytics" && (
+        <div>
+          <h4 className="text-lg font-bold">চ্যানেল অ্যানালিটিক্স</h4>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Stat label="মোট ভিউ" value={bn(d.stats.views)} />
+            <Stat label="সাবস্ক্রাইবার" value={bn(d.stats.subscribers)} />
+            <Stat label="লাইক" value={bn(d.stats.likes)} />
+            <Stat label="মন্তব্য" value={bn(d.stats.comments)} />
+          </div>
+          <Card className="mt-4">
+            <h4 className="font-bold">সেরা ভিডিও</h4>
+            <ul className="mt-3 space-y-2">
+              {[...d.videos].sort((a, b) => b.views - a.views).slice(0, 10).map((v) => (
+                <li key={v.id} className="flex flex-wrap items-center gap-3">
+                  <span className="group block w-28 shrink-0 overflow-hidden rounded-lg">
+                    <VcThumb video={v} channel={d.channels.find((c) => c.id === v.channelId)} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-1 font-medium">{v.title}</span>
+                    <span className="text-xs text-[var(--dim)]">{channelName(v.channelId)} · {vcDateBn(v.createdAt)}</span>
+                  </span>
+                  <span className="text-sm text-[var(--dim)]">{vcViews(v.views)} · {bn(v.likes)} লাইক · {bn(v.commentCount)} মন্তব্য</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      )}
+      {tab === "customization" && (
+        <div>
+          <h4 className="text-lg font-bold">কাস্টমাইজেশন</h4>
+          <p className="mt-1 text-sm text-[var(--dim)]">চ্যানেলের নাম, লোগো, ব্যানার আর বিবরণ — চ্যানেল ট্যাব থেকে বদলান। সাইটের লোগো/নাম অ্যাডমিন প্যানেলের ব্র্যান্ডিং সেক্টরে।</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {d.channels.map((c) => (
+              <Card key={c.id}>
+                <div className="flex items-center gap-3">
+                  <VcAvatar channel={c} size={44} />
+                  <div className="min-w-0">
+                    <p className="truncate font-bold">{c.name}</p>
+                    <p className="truncate text-sm text-[var(--dim)]">{c.handle} · {bn(c.subscribers)} সাবস্ক্রাইবার · {bn(c.videoCount)}টি ভিডিও</p>
+                  </div>
+                </div>
+                {c.description && <p className="mt-2 line-clamp-2 text-sm text-[var(--dim)]">{c.description}</p>}
+                <button type="button" onClick={() => setTab("channels")}
+                  className="mt-3 rounded-full border border-[var(--accent)] px-4 py-1.5 text-sm font-bold text-[var(--accent)]">
+                  এডিট করুন
+                </button>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+      {tab === "settings" && (
+        <div>
+          <h4 className="text-lg font-bold">Studio সেটিংস</h4>
+          <Card className="mt-3">
+            <ul className="space-y-2 text-sm leading-relaxed text-[var(--dim)]">
+              <li>ভিডিও যোগের ধাপ: <strong className="text-[var(--text)]">বিবরণ → থাম্বনেইল → দৃশ্যমানতা</strong> — “ভিডিও যোগ করুন” ট্যাবে এক ফর্মেই তিন ধাপ সাজানো আছে।</li>
+              <li>ভিডিও চলতে হলে YouTube-এ Public ও embedding চালু থাকতে হবে।</li>
+              <li>চ্যানেল সিঙ্ক API key ছাড়াই RSS দিয়ে হয়; সিঙ্কের লিংক এই ব্রাউজারে সেভ থাকে।</li>
+              <li>মন্তব্য মডারেশন (পিন/লুকান/মুছুন) মন্তব্য ট্যাবে।</li>
+            </ul>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" onClick={() => setTab("sync")} className="rounded-full bg-red-600 px-5 py-2.5 font-bold text-white">ভিডিও যোগ করুন</button>
+              <button type="button" onClick={() => setTab("comments")} className="rounded-full border border-[var(--border)] px-5 py-2.5 font-medium">মন্তব্য মডারেশন</button>
+            </div>
+          </Card>
+        </div>
+      )}
       {tab === "comments" && (
         <Card className="mt-4">
           <h4 className="font-bold">মন্তব্য মডারেশন</h4>
@@ -17432,6 +17753,8 @@ function AdminStudio({ token }: { token: string }) {
           </ul>
         </Card>
       )}
+        </div>
+      </div>
     </div>
   );
 }

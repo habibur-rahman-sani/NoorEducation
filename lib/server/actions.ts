@@ -9,6 +9,10 @@ import { JASHORE_CHEM_2025 } from "./jashoreChem2025";
 import { BIOLOGY_CH1, BIOLOGY_CH1_NOTE } from "./biologyCh1";
 import { BIOLOGY_CH2, BIOLOGY_CH2_NOTE } from "./biologyCh2";
 import { BIOLOGY_CH3, BIOLOGY_CH3_NOTE } from "./biologyCh3";
+import { BIOLOGY_CH4, BIOLOGY_CH4_NOTE } from "./biologyCh4";
+import { BIOLOGY_CH5, BIOLOGY_CH5_NOTE } from "./biologyCh5";
+import { BIOLOGY_CH6, BIOLOGY_CH6_NOTE } from "./biologyCh6";
+import { BIOLOGY_CH7, BIOLOGY_CH7_NOTE } from "./biologyCh7";
 import { extraActions } from "./extra";
 import { bookActions } from "./books";
 import { noteActions } from "./notes";
@@ -176,6 +180,10 @@ async function ensureSeed(ctx: Ctx) {
   await ensureBiologyCh1(ctx);
   await ensureBiologyCh2(ctx);
   await ensureBiologyCh3(ctx);
+  await ensureBiologyCh4(ctx);
+  await ensureBiologyCh5(ctx);
+  await ensureBiologyCh6(ctx);
+  await ensureBiologyCh7(ctx);
   const db = ctx.db<typeof schema>();
   // Master flag: once the full seed bundle has run, every cold start is a
   // single indexed flag lookup instead of dozens of seed scans (this was
@@ -581,6 +589,182 @@ async function ensureBiologyCh3(ctx: Ctx) {
   }
   await db.insert(schema.appSettings).values({
     key: "biology_ch3_v1",
+    value: JSON.stringify({ inserted: fresh.length, at: new Date().toISOString() }),
+  });
+}
+
+// Biology 1st Ch4: 50 book-line MCQs + published short-technique note, once.
+// Runs before the seed_bundle_v4 master gate (own flag + atomic claim).
+async function ensureBiologyCh4(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const flag = await db.select().from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "biology_ch4_v1")).limit(1);
+  if (flag.length) return;
+  const claimed = await db.insert(schema.appSettings)
+    .values({ key: "biology_ch4_v1_claim", value: new Date().toISOString() })
+    .onConflictDoNothing().returning();
+  if (!claimed.length) return;
+  const existingTexts = new Set(
+    (await db.select().from(schema.questions)).map((q) => q.text.trim().toLowerCase()));
+  const fresh = BIOLOGY_CH4.filter((q) => !existingTexts.has(q.text.trim().toLowerCase()));
+  if (fresh.length) {
+    await db.insert(schema.questions).values(fresh.map((q) => ({
+      text: q.text, options: JSON.stringify(q.options), correctIndex: q.correctIndex,
+      explanation: q.explanation, videoId: null,
+      sources: JSON.stringify([q.source]),
+      exerciseType: "direct", author: "", subject: "জীববিজ্ঞান", paper: "১ম পত্র",
+      chapter: q.chapter, topic: q.topic, subtopic: q.subtopic,
+      tags: JSON.stringify([q.topic, q.subtopic, ...q.targets].filter(Boolean)),
+      year: null, difficulty: q.difficulty, track: "HSC",
+      stimulus: "", qtype: "mcq", parts: "[]", isSample: 0,
+      bookId: 0, bookPage: q.bookPage, bookQuote: q.bookQuote,
+    })));
+  }
+  const notes = await db.select().from(schema.learningNotes);
+  if (!notes.some((n: any) => n.title === BIOLOGY_CH4_NOTE.title)) {
+    await db.insert(schema.learningNotes).values({
+      title: BIOLOGY_CH4_NOTE.title, subject: "জীববিজ্ঞান", track: "HSC",
+      chapter: "অণুজীব", topic: "", subtopic: "",
+      targets: JSON.stringify(["একাডেমিক", "মেডিকেল", "বিশ্ববিদ্যালয়"]),
+      body: BIOLOGY_CH4_NOTE.body, videoUrl: "", bookId: 0, bookPage: 0,
+      practiceSubject: "জীববিজ্ঞান", practiceChapter: "অণুজীব", practiceTopic: "",
+      examLabel: "অধ্যায় পরীক্ষা", published: 1, createdAt: Date.now(),
+    });
+  }
+  await db.insert(schema.appSettings).values({
+    key: "biology_ch4_v1",
+    value: JSON.stringify({ inserted: fresh.length, at: new Date().toISOString() }),
+  });
+}
+
+// Biology 1st Ch5: 50 book-line MCQs + published short-technique note, once.
+// Runs before the seed_bundle_v4 master gate (own flag + atomic claim).
+async function ensureBiologyCh5(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const flag = await db.select().from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "biology_ch5_v1")).limit(1);
+  if (flag.length) return;
+  const claimed = await db.insert(schema.appSettings)
+    .values({ key: "biology_ch5_v1_claim", value: new Date().toISOString() })
+    .onConflictDoNothing().returning();
+  if (!claimed.length) return;
+  const existingTexts = new Set(
+    (await db.select().from(schema.questions)).map((q) => q.text.trim().toLowerCase()));
+  const fresh = BIOLOGY_CH5.filter((q) => !existingTexts.has(q.text.trim().toLowerCase()));
+  if (fresh.length) {
+    await db.insert(schema.questions).values(fresh.map((q) => ({
+      text: q.text, options: JSON.stringify(q.options), correctIndex: q.correctIndex,
+      explanation: q.explanation, videoId: null,
+      sources: JSON.stringify([q.source]),
+      exerciseType: "direct", author: "", subject: "জীববিজ্ঞান", paper: "১ম পত্র",
+      chapter: q.chapter, topic: q.topic, subtopic: q.subtopic,
+      tags: JSON.stringify([q.topic, q.subtopic, ...q.targets].filter(Boolean)),
+      year: null, difficulty: q.difficulty, track: "HSC",
+      stimulus: "", qtype: "mcq", parts: "[]", isSample: 0,
+      bookId: 0, bookPage: q.bookPage, bookQuote: q.bookQuote,
+    })));
+  }
+  const notes = await db.select().from(schema.learningNotes);
+  if (!notes.some((n: any) => n.title === BIOLOGY_CH5_NOTE.title)) {
+    await db.insert(schema.learningNotes).values({
+      title: BIOLOGY_CH5_NOTE.title, subject: "জীববিজ্ঞান", track: "HSC",
+      chapter: "শৈবাল ও ছত্রাক", topic: "", subtopic: "",
+      targets: JSON.stringify(["একাডেমিক", "মেডিকেল", "বিশ্ববিদ্যালয়"]),
+      body: BIOLOGY_CH5_NOTE.body, videoUrl: "", bookId: 0, bookPage: 0,
+      practiceSubject: "জীববিজ্ঞান", practiceChapter: "শৈবাল ও ছত্রাক", practiceTopic: "",
+      examLabel: "অধ্যায় পরীক্ষা", published: 1, createdAt: Date.now(),
+    });
+  }
+  await db.insert(schema.appSettings).values({
+    key: "biology_ch5_v1",
+    value: JSON.stringify({ inserted: fresh.length, at: new Date().toISOString() }),
+  });
+}
+
+// Biology 1st Ch6: 50 book-line MCQs + published short-technique note, once.
+// Runs before the seed_bundle_v4 master gate (own flag + atomic claim).
+async function ensureBiologyCh6(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const flag = await db.select().from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "biology_ch6_v1")).limit(1);
+  if (flag.length) return;
+  const claimed = await db.insert(schema.appSettings)
+    .values({ key: "biology_ch6_v1_claim", value: new Date().toISOString() })
+    .onConflictDoNothing().returning();
+  if (!claimed.length) return;
+  const existingTexts = new Set(
+    (await db.select().from(schema.questions)).map((q) => q.text.trim().toLowerCase()));
+  const fresh = BIOLOGY_CH6.filter((q) => !existingTexts.has(q.text.trim().toLowerCase()));
+  if (fresh.length) {
+    await db.insert(schema.questions).values(fresh.map((q) => ({
+      text: q.text, options: JSON.stringify(q.options), correctIndex: q.correctIndex,
+      explanation: q.explanation, videoId: null,
+      sources: JSON.stringify([q.source]),
+      exerciseType: "direct", author: "", subject: "জীববিজ্ঞান", paper: "১ম পত্র",
+      chapter: q.chapter, topic: q.topic, subtopic: q.subtopic,
+      tags: JSON.stringify([q.topic, q.subtopic, ...q.targets].filter(Boolean)),
+      year: null, difficulty: q.difficulty, track: "HSC",
+      stimulus: "", qtype: "mcq", parts: "[]", isSample: 0,
+      bookId: 0, bookPage: q.bookPage, bookQuote: q.bookQuote,
+    })));
+  }
+  const notes = await db.select().from(schema.learningNotes);
+  if (!notes.some((n: any) => n.title === BIOLOGY_CH6_NOTE.title)) {
+    await db.insert(schema.learningNotes).values({
+      title: BIOLOGY_CH6_NOTE.title, subject: "জীববিজ্ঞান", track: "HSC",
+      chapter: "ব্রায়োফাইটা ও টেরিডোফাইটা", topic: "", subtopic: "",
+      targets: JSON.stringify(["একাডেমিক", "মেডিকেল", "বিশ্ববিদ্যালয়"]),
+      body: BIOLOGY_CH6_NOTE.body, videoUrl: "", bookId: 0, bookPage: 0,
+      practiceSubject: "জীববিজ্ঞান", practiceChapter: "ব্রায়োফাইটা ও টেরিডোফাইটা", practiceTopic: "",
+      examLabel: "অধ্যায় পরীক্ষা", published: 1, createdAt: Date.now(),
+    });
+  }
+  await db.insert(schema.appSettings).values({
+    key: "biology_ch6_v1",
+    value: JSON.stringify({ inserted: fresh.length, at: new Date().toISOString() }),
+  });
+}
+
+// Biology 1st Ch7: 50 book-line MCQs + published short-technique note, once.
+// Runs before the seed_bundle_v4 master gate (own flag + atomic claim).
+async function ensureBiologyCh7(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const flag = await db.select().from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "biology_ch7_v1")).limit(1);
+  if (flag.length) return;
+  const claimed = await db.insert(schema.appSettings)
+    .values({ key: "biology_ch7_v1_claim", value: new Date().toISOString() })
+    .onConflictDoNothing().returning();
+  if (!claimed.length) return;
+  const existingTexts = new Set(
+    (await db.select().from(schema.questions)).map((q) => q.text.trim().toLowerCase()));
+  const fresh = BIOLOGY_CH7.filter((q) => !existingTexts.has(q.text.trim().toLowerCase()));
+  if (fresh.length) {
+    await db.insert(schema.questions).values(fresh.map((q) => ({
+      text: q.text, options: JSON.stringify(q.options), correctIndex: q.correctIndex,
+      explanation: q.explanation, videoId: null,
+      sources: JSON.stringify([q.source]),
+      exerciseType: "direct", author: "", subject: "জীববিজ্ঞান", paper: "১ম পত্র",
+      chapter: q.chapter, topic: q.topic, subtopic: q.subtopic,
+      tags: JSON.stringify([q.topic, q.subtopic, ...q.targets].filter(Boolean)),
+      year: null, difficulty: q.difficulty, track: "HSC",
+      stimulus: "", qtype: "mcq", parts: "[]", isSample: 0,
+      bookId: 0, bookPage: q.bookPage, bookQuote: q.bookQuote,
+    })));
+  }
+  const notes = await db.select().from(schema.learningNotes);
+  if (!notes.some((n: any) => n.title === BIOLOGY_CH7_NOTE.title)) {
+    await db.insert(schema.learningNotes).values({
+      title: BIOLOGY_CH7_NOTE.title, subject: "জীববিজ্ঞান", track: "HSC",
+      chapter: "নগ্নবীজী ও আবৃতবীজী উদ্ভিদ", topic: "", subtopic: "",
+      targets: JSON.stringify(["একাডেমিক", "মেডিকেল", "বিশ্ববিদ্যালয়"]),
+      body: BIOLOGY_CH7_NOTE.body, videoUrl: "", bookId: 0, bookPage: 0,
+      practiceSubject: "জীববিজ্ঞান", practiceChapter: "নগ্নবীজী ও আবৃতবীজী উদ্ভিদ", practiceTopic: "",
+      examLabel: "অধ্যায় পরীক্ষা", published: 1, createdAt: Date.now(),
+    });
+  }
+  await db.insert(schema.appSettings).values({
+    key: "biology_ch7_v1",
     value: JSON.stringify({ inserted: fresh.length, at: new Date().toISOString() }),
   });
 }
