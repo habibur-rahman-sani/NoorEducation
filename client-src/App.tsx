@@ -20,6 +20,7 @@ import defaultLogo from "./logo";
 import { BooksPage, BookReader, AdminBooks, type Book } from "./books";
 import { NotesPage, AdminNotes, type LearningNote } from "./notes";
 import { AdmissionChart, GpaChecker, AdminAdmission } from "./admission";
+import { RoutinePage } from "./routine";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) });
 
@@ -137,7 +138,7 @@ type View =
   | "ai" | "history" | "leaderboard" | "progress" | "premium"
   | "friends" | "activities" | "battles" | "revision" | "subjectProgress" | "studentProfile"
   | "mistakes" | "examMistakes" | "saved" | "profile" | "admin" | "soon" | "support"
-  | "discussion" | "settings" | "blog" | "legal" | "books" | "bookReader" | "notes";
+  | "discussion" | "settings" | "blog" | "legal" | "books" | "bookReader" | "notes" | "routine";
 
 type VideoPageKey = "home" | "shorts" | "subs" | "library" | "history" | "watchLater" | "liked" | "playlists" | "study";
 interface Filters { track: string; subject: string; chapter: string; topic: string; subtopic: string; source: string; exerciseType: string; author: string; year: number | null; difficulty: string; search: string }
@@ -262,7 +263,7 @@ const PAGE_TITLES: Partial<Record<View, string>> = {
   friends: "বন্ধু", activities: "কার্যকলাপ", battles: "1v1 ব্যাটল", revision: "স্মার্ট রিভিশন",
   subjectProgress: "বিষয় রিপোর্ট", studentProfile: "ছাত্র প্রোফাইল",
   examMistakes: "ভুলের খাতা", saved: "সেভ করা প্রশ্ন", profile: "প্রোফাইল", admin: "অ্যাডমিন প্যানেল",
-  support: "সাপোর্ট ও সাহায্য", discussion: "ডিসকাশন", settings: "সেটিংস", blog: "ব্লগ", legal: "তথ্য", books: "বই", bookReader: "বই পড়া", notes: "নোট",
+  support: "সাপোর্ট ও সাহায্য", discussion: "ডিসকাশন", settings: "সেটিংস", blog: "ব্লগ", legal: "তথ্য", books: "বই", bookReader: "বই পড়া", notes: "নোট", routine: "আমার রুটিন",
 };
 
 export function App() {
@@ -942,7 +943,7 @@ export function App() {
     "lessons", "lessonChapter", "admission", "institution", "modelGroup",
     "modelSubgroup", "modelExamList", "history", "leaderboard", "friends",
     "activities", "battles", "revision", "subjectProgress", "studentProfile",
-    "progress", "mistakes", "examMistakes", "saved", "profile",
+    "progress", "mistakes", "examMistakes", "saved", "profile", "routine",
   ] as View[]).includes(view);
   const allChannels = videoCatalogQ.data?.channels ?? [];
   const subscribedChannels = (videoCatalogQ.data?.my.subscriptions ?? [])
@@ -971,6 +972,8 @@ export function App() {
           action: () => go("notes") },
         viewNav("admission", "অ্যাডমিশন", GraduationCap),
         viewNav("lessons", "লেসন", MonitorPlay),
+        { label: "আমার রুটিন", icon: CalendarDays, active: view === "routine",
+          action: () => go("routine") },
         viewNav("ai", "Noor AI", Sparkles),
         viewNav("discussion", "ডিসকাশন", MessagesSquare),
       ],
@@ -1005,6 +1008,7 @@ export function App() {
     videoNav("library", "You", CircleUserRound),
     viewNav("qbank", "প্রশ্নব্যাংক", Archive),
     viewNav("exam", "পরীক্ষা", FileText),
+    { label: "আমার রুটিন", icon: CalendarDays, active: view === "routine", action: () => go("routine") },
     { label: "বই", icon: BookOpen, active: view === "books" || view === "bookReader", action: () => go("books") },
     viewNav("ai", "Noor AI", Sparkles),
   ];
@@ -1274,6 +1278,8 @@ export function App() {
               onExam={(_n: LearningNote) => go("exam")} />
           ) : view === "bookReader" && selectedBook ? (
             <BookReader token={token} book={selectedBook} onBack={goBack} onRequireLogin={() => setView("login")} />
+          ) : view === "routine" ? (
+            <RoutinePage token={token} onBack={goBack} onRequireLogin={() => setView("login")} />
           ) : view === "blog" ? (
             <BlogPage token={token} searchQuery={pageSearch} />
           ) : view === "legal" ? (
@@ -1567,6 +1573,8 @@ export function App() {
               onSubmitted={openExamResult} onExit={() => go("exam")} />
           ) : view === "examResult" ? (
             <ExamResult token={token} attemptId={examAttemptId} go={go} />
+          ) : view === "routine" ? (
+            <RoutinePage token={token} onBack={goBack} onRequireLogin={() => setView("login")} />
           ) : view === "lessons" ? (
             <LessonsHome token={token} openChapter={openLessonChapter} openClass={openLessonClass} goExam={() => go("exam")} searchQuery={pageSearch} />
           ) : view === "lessonChapter" ? (
