@@ -7,7 +7,7 @@ ChevronRight, ChevronUp, CircleUserRound, Clapperboard, Clock, Crown, Download, 
 GraduationCap, Heart, History, Home, LayoutGrid, List, ListVideo, Lock, LogOut, Maximize, Medal, Menu, MessageCircle,
 MessagesSquare, Mic, MonitorPlay, Moon, MoreVertical, Newspaper, NotebookPen, Pause, Pencil, Pin, Play, PlaySquare, Plus, Printer, RefreshCw, Repeat, Search, Settings, Share2, Shield,
 ShieldCheck, BadgeCheck, Ban as BanIcon, Shuffle, SlidersHorizontal, Snowflake, Sparkles, Star, Sun, Swords, Target, ThumbsDown, ThumbsUp, Timer,
-Trash2, TrendingUp, Trophy, Upload, UserPlus, Users, X, Zap, type LucideIcon,
+Trash2, TrendingUp, Trophy, Upload, UserPlus, Users, Volume2, VolumeX, X, Zap, type LucideIcon,
 } from "lucide-react";
 type Actions = any;
 import { api, type ApiResponse } from "./api";
@@ -55,46 +55,49 @@ function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : "কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।";
 }
 
-const STUDY_TIPS = [
-  "💡 টিপস: প্রতিদিন মাত্র ২০টি MCQ প্র্যাকটিস করলেই মাসে ৬০০ প্রশ্ন শেষ!",
-  "🧠 ভাবুন তো: কোষের পাওয়ার হাউস কোনটি? উত্তর প্রশ্নব্যাংকে খুঁজুন!",
-  "💡 টিপস: ভুল করা প্রশ্ন স্মার্ট রিভিশনে আবার আসে — ভুলই শেখার সেরা উপায়।",
-  "🧠 ভাবুন তো: পানির pH কত হলে তা নিরপেক্ষ? (ইঙ্গিত: ৭)",
-  "💡 টিপস: ভিডিও ক্লাসের পরপরই সেই অধ্যায়ের প্রশ্ন প্র্যাকটিস করলে মনে থাকে বেশি।",
-  "🧠 ভাবুন তো: বাংলাদেশের সংবিধান কার্যকর হয় কোন সালে? (ইঙ্গিত: ১৯৭২)",
-];
-
-/** YouTube-style skeleton home + rotating study tip (never a plain spinner). */
+/** YouTube-style loading skeleton: faint shapes exactly where the top
+ *  bar, sidebar, chips row and video cards will appear. No tips text. */
 function AppSkeleton({ label = "NoorEducation লোড হচ্ছে" }: { label?: string }) {
-  const [tip, setTip] = useState(0);
-  useEffect(() => {
-    const t = window.setInterval(() => setTip((n) => (n + 1) % STUDY_TIPS.length), 2800);
-    return () => window.clearInterval(t);
-  }, []);
   return (
-    <div className="min-h-screen bg-[var(--bg)] px-4 py-4 text-[var(--text)] sm:px-6" aria-busy="true" aria-label={label}>
+    <div className="min-h-screen bg-[var(--bg)] px-4 py-3 text-[var(--text)] sm:px-6" aria-busy="true" aria-label={label}>
       <div className="flex items-center gap-3">
-        <div className="skeleton h-10 w-10 shrink-0" />
-        <div className="skeleton h-5 w-36" />
-        <div className="skeleton mx-auto h-10 w-full max-w-xl rounded-full" />
+        <div className="skeleton h-10 w-10 shrink-0 rounded-full" />
+        <div className="skeleton h-[22px] w-32 rounded-md" />
+        <div className="skeleton mx-auto h-10 w-full max-w-2xl rounded-full" />
+        <div className="skeleton h-10 w-10 shrink-0 rounded-full" />
         <div className="skeleton h-9 w-9 shrink-0 rounded-full" />
       </div>
-      <p role="status" className="mx-auto mt-6 max-w-xl rounded-2xl bg-[var(--surface2)] px-5 py-3.5 text-center text-[15px]">
-        {STUDY_TIPS[tip]}
-      </p>
-      <div className="mt-8 grid grid-cols-1 gap-x-4 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4">
-        {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} aria-hidden>
-            <div className="skeleton aspect-video w-full" />
-            <div className="mt-3 flex gap-3">
-              <div className="skeleton h-9 w-9 shrink-0 rounded-full" />
-              <div className="min-w-0 flex-1">
-                <div className="skeleton h-4 w-11/12" />
-                <div className="skeleton mt-2 h-3.5 w-1/2" />
-              </div>
+      <div className="mt-5 flex gap-6">
+        <div aria-hidden className="hidden w-52 shrink-0 flex-col gap-1.5 lg:flex">
+          {Array.from({ length: 9 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-3.5 px-2.5 py-[7px]">
+              <div className="skeleton h-[22px] w-[22px] shrink-0 rounded-md" />
+              <div className="skeleton h-3.5 rounded" style={{ width: `${56 + (i % 4) * 12}%` }} />
             </div>
+          ))}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div aria-hidden className="flex gap-2 overflow-hidden">
+            {[52, 64, 76, 92, 84, 104, 72, 96].map((w, i) => (
+              <div key={i} className="skeleton h-8 shrink-0 rounded-lg" style={{ width: w }} />
+            ))}
           </div>
-        ))}
+          <div className="mt-6 grid grid-cols-1 gap-x-4 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <div key={i} aria-hidden>
+                <div className="skeleton aspect-video w-full rounded-xl" />
+                <div className="mt-3 flex gap-3">
+                  <div className="skeleton h-9 w-9 shrink-0 rounded-full" />
+                  <div className="min-w-0 flex-1">
+                    <div className="skeleton h-4 w-11/12 rounded" />
+                    <div className="skeleton mt-2 h-3.5 w-3/5 rounded" />
+                    <div className="skeleton mt-1.5 h-3.5 w-2/5 rounded" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -388,6 +391,10 @@ export function App() {
   }, [user, bootstrap.isSuccess, bootstrap.dataUpdatedAt, token]);
   // While a stored token is still resolving, show the skeleton home —
   // never flash the logged-out UI at a signed-in student.
+  useEffect(() => {
+    // "আমার রুটিন" is the admin's personal tracker only.
+    if (view === "routine" && user && user.role !== "admin") setView("dashboard");
+  }, [view, user]);
   const authResolving = Boolean(token && !user
     && (bootstrap.isPending || bootstrap.isFetching || bootstrap.isError
       || (bootstrap.isSuccess && nullBootstrapRef.current < 2)));
@@ -600,6 +607,8 @@ export function App() {
   const videoCatalogQ = useQuery({
     queryKey: ["videoCatalog", token],
     queryFn: () => api.videoCatalog({ token }),
+    staleTime: 0,
+    refetchOnMount: "always",
   });
   const myProfileQ = useProfile(user ? token : "");
   const myProf = myProfileQ.data?.profile;
@@ -972,8 +981,10 @@ export function App() {
           action: () => go("notes") },
         viewNav("admission", "অ্যাডমিশন", GraduationCap),
         viewNav("lessons", "লেসন", MonitorPlay),
-        { label: "আমার রুটিন", icon: CalendarDays, active: view === "routine",
-          action: () => go("routine") },
+        ...(user?.role === "admin"
+          ? [{ label: "আমার রুটিন", icon: CalendarDays, active: view === "routine",
+              action: () => go("routine") }]
+          : []),
         viewNav("ai", "Noor AI", Sparkles),
         viewNav("discussion", "ডিসকাশন", MessagesSquare),
       ],
@@ -1008,7 +1019,9 @@ export function App() {
     videoNav("library", "You", CircleUserRound),
     viewNav("qbank", "প্রশ্নব্যাংক", Archive),
     viewNav("exam", "পরীক্ষা", FileText),
-    { label: "আমার রুটিন", icon: CalendarDays, active: view === "routine", action: () => go("routine") },
+    ...(user?.role === "admin"
+      ? [{ label: "আমার রুটিন", icon: CalendarDays, active: view === "routine", action: () => go("routine") }]
+      : []),
     { label: "বই", icon: BookOpen, active: view === "books" || view === "bookReader", action: () => go("books") },
     viewNav("ai", "Noor AI", Sparkles),
   ];
@@ -1278,7 +1291,7 @@ export function App() {
               onExam={(_n: LearningNote) => go("exam")} />
           ) : view === "bookReader" && selectedBook ? (
             <BookReader token={token} book={selectedBook} onBack={goBack} onRequireLogin={() => setView("login")} />
-          ) : view === "routine" ? (
+          ) : view === "routine" && user?.role === "admin" ? (
             <RoutinePage token={token} onBack={goBack} onRequireLogin={() => setView("login")} />
           ) : view === "blog" ? (
             <BlogPage token={token} searchQuery={pageSearch} />
@@ -1573,7 +1586,7 @@ export function App() {
               onSubmitted={openExamResult} onExit={() => go("exam")} />
           ) : view === "examResult" ? (
             <ExamResult token={token} attemptId={examAttemptId} go={go} />
-          ) : view === "routine" ? (
+          ) : view === "routine" && user?.role === "admin" ? (
             <RoutinePage token={token} onBack={goBack} onRequireLogin={() => setView("login")} />
           ) : view === "lessons" ? (
             <LessonsHome token={token} openChapter={openLessonChapter} openClass={openLessonClass} goExam={() => go("exam")} searchQuery={pageSearch} />
@@ -14099,10 +14112,10 @@ function VcVideoCard({ video, channel, actions, progressPct = 0, inWatchLater = 
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <div className="group relative min-w-0">
+    <div className="group relative min-w-0 transition-transform duration-200 hover:-translate-y-0.5">
       <button type="button" onClick={() => actions.onOpen(video)}
         aria-label={`ভিডিও দেখুন: ${video.title}`}
-        className="block w-full overflow-hidden rounded-xl text-left focus:outline-none focus:ring-2 focus:ring-[var(--accent)]">
+        className="block w-full overflow-hidden rounded-xl text-left shadow-sm transition-shadow duration-200 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent)]">
         <VcThumb video={video} channel={channel} progressPct={progressPct} />
       </button>
       <div className="flex gap-2.5 pt-2.5">
@@ -14397,7 +14410,7 @@ function VcSaveModal({ token, video, catalog, onClose, toast }: {
     onSuccess: () => { setNewTitle(""); invalidate(); toast("নতুন প্লেলিস্ট তৈরি হয়ে ভিডিও যোগ হয়েছে"); },
     onError: (e) => setError(errMsg(e)),
   });
-  const myPlaylists = catalog.playlists.filter((p) => p.ownerId !== null);
+  const myPlaylists = catalog.playlists.filter((p) => p.ownerId !== null && p.ownerId === catalog.my.userId);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4"
       role="dialog" aria-modal="true" aria-label="ভিডিও সেভ করুন">
@@ -14815,13 +14828,11 @@ function VcWatch({ token, user, video, catalog, playlist, queueIds, autoplay, se
     .filter((v): v is VcVideo => Boolean(v));
   const queueIndex = queue.findIndex((v) => v.id === video.id);
   const nextInQueue = queueIndex >= 0 ? queue[queueIndex + 1] : undefined;
-  const relatedAll = catalog.videos.filter((v) => v.id !== video.id);
-  const related = [
-    ...relatedAll.filter((v) => v.chapter && v.chapter === video.chapter),
-    ...relatedAll.filter((v) => v.channelId === video.channelId && v.chapter !== video.chapter),
-    ...relatedAll.filter((v) => v.subject === video.subject && v.channelId !== video.channelId),
-    ...[...relatedAll].sort((a, b) => b.views - a.views),
-  ].filter((v, i, arr) => arr.findIndex((x) => x.id === v.id) === i).slice(0, 15);
+  const related = rankForUser(
+    catalog.videos.filter((v) => v.id !== video.id
+      && !catalog.my.notInterestedIds.includes(v.id)),
+    catalog, video,
+  ).slice(0, 15);
   const nextVideo = nextInQueue ?? related[0];
   const channelPlaylists = catalog.playlists.filter((p) => p.channelId === video.channelId);
 
@@ -15579,6 +15590,50 @@ function WatchMissing({ videoId, refetch, fetching }: {
   );
 }
 
+
+/** Personalised ranking from the student's real activity: subscribed
+ *  channels, subjects/channels watched and liked, watch-later saves.
+ *  Already-watched videos sink (but stay reachable); guests and new
+ *  students get a popular+new mix. Deterministic, real data only. */
+function rankForUser(videos: VcVideo[], catalog: VideoCatalog, seed?: VcVideo): VcVideo[] {
+  const my = catalog.my;
+  const subIds = new Set(my.subscriptions.map((s) => s.channelId));
+  const watchedIds = new Set(my.history.map((h) => h.videoId));
+  const likedIds = new Set(my.reactions.filter((r) => r.value > 0).map((r) => r.videoId));
+  const laterIds = new Set(my.watchLaterIds);
+  const byId = new Map(catalog.videos.map((v) => [v.id, v]));
+  const subjectScore = new Map<string, number>();
+  const channelScore = new Map<number, number>();
+  const bump = (v: VcVideo | undefined, w: number) => {
+    if (!v) return;
+    if (v.subject) subjectScore.set(v.subject, (subjectScore.get(v.subject) ?? 0) + w);
+    channelScore.set(v.channelId, (channelScore.get(v.channelId) ?? 0) + w);
+  };
+  my.history.forEach((h, i) => bump(byId.get(h.videoId), Math.max(1, 6 - i * 0.3)));
+  my.reactions.filter((r) => r.value > 0).forEach((r) => bump(byId.get(r.videoId), 8));
+  my.reactions.filter((r) => r.value < 0).forEach((r) => bump(byId.get(r.videoId), -10));
+  const now = Date.now();
+  const score = (v: VcVideo): number => {
+    let s = 0;
+    if (subIds.has(v.channelId)) s += 40;
+    s += (channelScore.get(v.channelId) ?? 0) * 1.6;
+    s += (subjectScore.get(v.subject) ?? 0) * 1.1;
+    if (likedIds.has(v.id)) s += 6;
+    if (laterIds.has(v.id)) s += 14;
+    if (watchedIds.has(v.id)) s -= 55;
+    if (seed) {
+      if (v.chapter && v.chapter === seed.chapter) s += 60;
+      if (v.channelId === seed.channelId) s += 30;
+      if (v.subject && v.subject === seed.subject) s += 22;
+    }
+    s += Math.min(18, Math.log10(1 + v.views) * 4 + Math.log10(1 + v.likes) * 5);
+    const ageDays = Math.max(0, (now - v.createdAt) / 86400000);
+    s += Math.max(0, 14 - ageDays * 0.35);
+    return s;
+  };
+  return [...videos].sort((a, b) => score(b) - score(a) || b.createdAt - a.createdAt);
+}
+
 function VcShortsPage({ catalog, channelOf, actions, toast }: {
   catalog: VideoCatalog;
   channelOf: (id: number) => VcChannel | undefined;
@@ -15592,6 +15647,43 @@ function VcShortsPage({ catalog, channelOf, actions, toast }: {
   })();
   const [activeId, setActiveId] = useState(0);
   const [liked, setLiked] = useState<Record<number, boolean>>({});
+  // Sound is ON by default. Only an explicit user mute (remembered) turns
+  // it off. Browsers may still block unmuted autoplay before any gesture,
+  // so the first interaction unmutes the playing embed via the YT API.
+  const [muted, setMuted] = useState<boolean>(() => {
+    try { return localStorage.getItem("noor_shorts_muted") === "1"; } catch { return false; }
+  });
+  const frameRefs = useRef<Record<number, HTMLIFrameElement | null>>({});
+  const sendToPlayer = (id: number, func: string, args: unknown[] = []) => {
+    try {
+      frameRefs.current[id]?.contentWindow?.postMessage(
+        JSON.stringify({ event: "command", func, args }), "*");
+    } catch { /* embed not ready yet */ }
+  };
+  const applySound = (id: number, isMuted: boolean) => {
+    if (isMuted) sendToPlayer(id, "mute");
+    else { sendToPlayer(id, "unMute"); sendToPlayer(id, "setVolume", [100]); }
+  };
+  const toggleMuted = () => {
+    setMuted((m) => {
+      const next = !m;
+      try { localStorage.setItem("noor_shorts_muted", next ? "1" : "0"); } catch { /* ignore */ }
+      const id = activeId || shorts[0]?.id || 0;
+      if (id) applySound(id, next);
+      return next;
+    });
+  };
+  useEffect(() => {
+    if (muted) return;
+    const unmute = () => {
+      const id = activeId || shorts[0]?.id || 0;
+      if (id) applySound(id, false);
+    };
+    const events = ["pointerdown", "touchstart", "keydown", "wheel"] as const;
+    events.forEach((e) => window.addEventListener(e, unmute, { passive: true }));
+    return () => events.forEach((e) => window.removeEventListener(e, unmute));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [muted, activeId, shorts.length]);
   const wrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = wrapRef.current;
@@ -15619,7 +15711,9 @@ function VcShortsPage({ catalog, channelOf, actions, toast }: {
             <div className="relative aspect-[9/16] max-h-full w-full max-w-[400px] overflow-hidden rounded-2xl bg-black">
               {active ? (
                 <iframe key={v.id} title={v.title}
-                  src={`https://www.youtube-nocookie.com/embed/${ytIdOf(v.youtubeId)}?autoplay=1&mute=1&controls=1&rel=0&playsinline=1&loop=1&playlist=${ytIdOf(v.youtubeId)}`}
+                  ref={(el) => { frameRefs.current[v.id] = el; }}
+                  onLoad={() => { if (!muted) applySound(v.id, false); }}
+                  src={`https://www.youtube-nocookie.com/embed/${ytIdOf(v.youtubeId)}?autoplay=1&mute=${muted ? 1 : 0}&controls=1&rel=0&playsinline=1&enablejsapi=1&loop=1&playlist=${ytIdOf(v.youtubeId)}`}
                   className="absolute inset-0 h-full w-full border-0"
                   allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowFullScreen
                   referrerPolicy="strict-origin-when-cross-origin" />
@@ -15642,6 +15736,14 @@ function VcShortsPage({ catalog, channelOf, actions, toast }: {
               </div>
             </div>
             <div className="flex flex-col items-center justify-end gap-4 pb-4">
+              <span className="flex flex-col items-center gap-1">
+                <button type="button" onClick={toggleMuted}
+                  aria-label={muted ? "সাউন্ড চালু করুন" : "সাউন্ড বন্ধ করুন"} aria-pressed={!muted}
+                  className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--surface2)] transition hover:bg-[var(--active)]">
+                  {muted ? <VolumeX size={22} /> : <Volume2 size={22} />}
+                </button>
+                <span className="text-xs font-medium">{muted ? "সাউন্ড অফ" : "সাউন্ড অন"}</span>
+              </span>
               {([
                 [ThumbsUp, bn(v.likes + (liked[v.id] ? 1 : 0)), () => setLiked((m) => ({ ...m, [v.id]: !m[v.id] }))],
                 [ThumbsDown, "ডিসলাইক", () => toast("ডিসলাইক দেওয়া হয়েছে")],
@@ -15712,6 +15814,8 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
   const catalogQ = useQuery({
     queryKey: ["videoCatalog", token],
     queryFn: () => api.videoCatalog({ token }),
+    staleTime: 0,
+    refetchOnMount: "always",
   });
   const shortsQ = useQuery({
     queryKey: ["explanationVideos", token],
@@ -15890,7 +15994,7 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
   const feedVideos = catalog.videos.filter((v) => !catalog.my.notInterestedIds.includes(v.id) && !hiddenChannels.includes(v.channelId));
   const subjects = [...new Set(catalog.channels.map((c) => c.subject).filter(Boolean))];
   const chips = ["সব", "নতুন", "জনপ্রিয়", ...subjects];
-  const chipped = chip === "সব" ? feedVideos
+  const chipped = chip === "সব" ? rankForUser(feedVideos, catalog)
     : chip === "নতুন" ? [...feedVideos].sort((a, b) => b.createdAt - a.createdAt)
     : chip === "জনপ্রিয়" ? [...feedVideos].sort((a, b) => b.views - a.views || b.likes - a.likes)
     : feedVideos.filter((v) => v.subject === chip);
@@ -15904,7 +16008,7 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
     .map((id) => videoOf(id)).filter((v): v is VcVideo => Boolean(v));
   const likedVideos = catalog.my.reactions.filter((r) => r.value > 0)
     .map((r) => videoOf(r.videoId)).filter((v): v is VcVideo => Boolean(v));
-  const myPlaylists = catalog.playlists.filter((p) => p.ownerId !== null);
+  const myPlaylists = catalog.playlists.filter((p) => p.ownerId !== null && p.ownerId === catalog.my.userId);
   const officialPlaylists = catalog.playlists.filter((p) => p.ownerId === null);
   const currentVideo = videoOf(videoId);
   const currentChannel = channelOf(channelId);
@@ -15987,7 +16091,7 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
               <div className="no-scrollbar sticky top-[6.75rem] sm:top-14 z-20 -mx-1 flex gap-2 overflow-x-auto bg-[var(--bg)]/97 px-1 py-2 backdrop-blur" role="group" aria-label="ভিডিওর ধরন বাছুন">
                 {chips.map((c) => (
                   <button key={c} type="button" aria-pressed={chip === c} onClick={() => setChip(c)}
-                    className={`shrink-0 rounded-lg px-3.5 py-1.5 text-sm font-medium ${chip === c ? "bg-[var(--text)] font-bold text-[var(--bg)]" : "bg-[var(--surface2)] text-[var(--dim)] hover:text-[var(--text)]"}`}>
+                    className={`shrink-0 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors ${chip === c ? "bg-[var(--text)] font-bold text-[var(--bg)]" : "bg-[var(--surface2)] text-[var(--dim)] hover:bg-[var(--active)] hover:text-[var(--text)]"}`}>
                     {c}
                   </button>
                 ))}
@@ -16094,11 +16198,11 @@ function VideoSector({ token, user, initialVideoId, initialNonce, initialSearch,
                     </span>
                   </div>
                   {subsView === "grid" ? grid(
-                    feedVideos.filter((v) => subscribedChannels.some((c) => c.id === v.channelId)),
+                    [...feedVideos.filter((v) => subscribedChannels.some((c) => c.id === v.channelId))].sort((a, b) => b.createdAt - a.createdAt),
                     "সাবস্ক্রাইব করা চ্যানেলে এখনো ভিডিও নেই।",
                   ) : (
                     <div className="space-y-3">
-                      {feedVideos.filter((v) => subscribedChannels.some((c) => c.id === v.channelId)).map((v) => (
+                      {[...feedVideos.filter((v) => subscribedChannels.some((c) => c.id === v.channelId))].sort((a, b) => b.createdAt - a.createdAt).map((v) => (
                         <VcHorizontalCard key={v.id} video={v} channel={channelOf(v.channelId)}
                           onOpen={actions.onOpen} onChannel={actions.onChannel} progressPct={progressOf(v)} />
                       ))}

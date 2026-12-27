@@ -9,7 +9,13 @@ import * as schema from "./schema";
 import { resolveSessionUser } from "./store";
 
 async function authUser(ctx: Ctx, token: string) {
-  return resolveSessionUser(ctx.db<typeof schema>(), schema.sessions, schema.users, token);
+  const u = await resolveSessionUser(ctx.db<typeof schema>(), schema.sessions, schema.users, token);
+  // "আমার রুটিন" is the admin's personal tracker — nobody else may read
+  // or write it, even with a valid student login.
+  if ((u as { role?: string })?.role !== "admin") {
+    throw new Error("এই রুটিন শুধু অ্যাডমিনের জন্য।");
+  }
+  return u;
 }
 
 export const routineActions = {

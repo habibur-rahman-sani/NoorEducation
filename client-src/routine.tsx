@@ -57,18 +57,102 @@ function prettyDate(key: string): string {
   return `${BN_DAYS[d.getDay()]}, ${bn(d.getDate())} ${BN_MONTHS[d.getMonth()]}`;
 }
 
-// ---- deterministic plan generation ----
-const SLOT_TIMES = [
-  ["সকাল ৭:০০ – ৯:৩০", "সকাল ৯:৩০ – ১০:১৫"],
-  ["সকাল ১০:৩০ – দুপুর ১:০০", "দুপুর ২:০০ – ২:৪৫"],
-  ["দুপুর ৩:০০ – বিকেল ৫:৩০", "সন্ধ্যা ৬:০০ – ৬:৪৫"],
-] as const;
+// ---- ACS-based plan (inventory verified 2026-12-27, user's course) ----
+// 181 live classes: Physics 1st 43, Physics 2nd 40, Chemistry 1st 17,
+// Chemistry 2nd 19, Biology 1st 24, Biology 2nd 23, English 15.
+// Honest triage: concept classes at 1.5–1.75x speed, "100 MCQ / Compact"
+// classes used as practice blocks, easy Biology chapters MCQ-only,
+// Vector fast-tracked. Chapter coverage is complete even where not
+// every single class is watched full-length.
+interface Unit { subject: string; type: BlockType; title: string }
+const U = (subject: string, type: BlockType, title: string): Unit => ({ subject, type, title });
+
+const CHEM: Unit[] = [
+  U("রসায়ন", "class", "রসায়ন ১ম · ল্যাবরেটরি নিরাপত্তা — Class 1+2 (1.5x) + ৩০ মিনিট MCQ"),
+  U("রসায়ন", "class", "রসায়ন ১ম · গুণগত রসায়ন — Class 1+2 (1.5x) + ৩০ মিনিট MCQ"),
+  U("রসায়ন", "practice", "রসায়ন ১ম · গুণগত রসায়ন — Class 3+4 MCQ প্র্যাকটিস ব্লক"),
+  U("রসায়ন", "class", "রসায়ন ১ম · মৌলের পর্যায়বৃত্ত ধর্ম ও বন্ধন — Class 1+2 (1.5x) + ৩০ মিনিট MCQ"),
+  U("রসায়ন", "practice", "রসায়ন ১ম · পর্যায়বৃত্ত ধর্ম ও বন্ধন — Class 3+4 MCQ প্র্যাকটিস ব্লক"),
+  U("রসায়ন", "class", "রসায়ন ১ম · রাসায়নিক পরিবর্তন — Class 1+2 (1.5x) + ৩০ মিনিট MCQ"),
+  U("রসায়ন", "practice", "রসায়ন ১ম · রাসায়নিক পরিবর্তন Class 3 + কর্মমুখী রসায়ন Class 1+2 প্র্যাকটিস"),
+  U("রসায়ন", "practice", "রসায়ন ১ম · Hand Calculation Class 1+2 — হাতে হিসাব প্র্যাকটিস ব্লক"),
+  U("রসায়ন", "class", "রসায়ন ২য় · পরিবেশ রসায়ন — Class 1+2 (1.5x) + ৩০ মিনিট MCQ"),
+  U("রসায়ন", "practice", "রসায়ন ২য় · পরিবেশ রসায়ন — Class 3+4+5 MCQ প্র্যাকটিস ব্লক"),
+  U("রসায়ন", "class", "রসায়ন ২য় · জৈব রসায়ন — Class 1+2 (1.5x) + ৩০ মিনিট MCQ"),
+  U("রসায়ন", "class", "রসায়ন ২য় · জৈব রসায়ন — Class 3+4 (1.5x) + ৩০ মিনিট MCQ"),
+  U("রসায়ন", "class", "রসায়ন ২য় · জৈব রসায়ন — Class 5+6 (1.5x) + ৩০ মিনিট MCQ"),
+  U("রসায়ন", "practice", "রসায়ন ২য় · জৈব রসায়ন — Class 7+8+9 MCQ প্র্যাকটিস ব্লক"),
+  U("রসায়ন", "class", "রসায়ন ২য় · পরিমাণগত রসায়ন Class 1+2 (1.5x) + ৩০ মিনিট MCQ"),
+  U("রসায়ন", "class", "রসায়ন ২য় · তড়িৎ রসায়ন Class 1+2 + অর্থনৈতিক রসায়ন (1.5x) + MCQ"),
+  U("রসায়ন", "practice", "রসায়ন ১ম+২য় · সব অধ্যায়ের দুর্বল জায়গা — মিশ্র MCQ প্র্যাকটিস ব্লক"),
+  U("রসায়ন", "practice", "রসায়ন · বিগত বছরের প্রশ্ন (CU/RU/GST) — সময় ধরে প্র্যাকটিস"),
+];
+const PHYS_CH: [string, string, number][] = [
+  // [paper, chapter, live classes]
+  ["১ম", "অধ্যায় ২ · ভেক্টর", 10], ["১ম", "অধ্যায় ৩ · গতিবিদ্যা", 4],
+  ["১ম", "অধ্যায় ৪ · নিউটনীয় বলবিদ্যা", 4], ["১ম", "অধ্যায় ৫ · কাজ, শক্তি ও ক্ষমতা", 5],
+  ["১ম", "অধ্যায় ৬ · মহাকর্ষ ও অভিকর্ষ", 3], ["১ম", "অধ্যায় ৭ · পদার্থের গাঠনিক ধর্ম", 4],
+  ["১ম", "অধ্যায় ৮ · পর্যায়বৃত্ত গতি", 3], ["১ম", "অধ্যায় ৯ · তরঙ্গ", 4],
+  ["১ম", "অধ্যায় ১০ · আদর্শ গ্যাস", 3], ["১ম", "অধ্যায় ১ · ভৌত জগৎ ও পরিমাপ", 3],
+  ["২য়", "অধ্যায় ১ · তাপগতিবিদ্যা", 4], ["২য়", "অধ্যায় ২ · স্থির তড়িৎ", 4],
+  ["২য়", "অধ্যায় ৩ · চল তড়িৎ", 4], ["২য়", "অধ্যায় ৪ · তড়িৎ প্রবাহের চৌম্বক ক্রিয়া", 4],
+  ["২য়", "অধ্যায় ৫ · তাড়িতচৌম্বক আবেশ", 3], ["২য়", "অধ্যায় ৬ · জ্যামিতিক আলোকবিজ্ঞান", 4],
+  ["২য়", "অধ্যায় ৭ · ভৌত আলোকবিজ্ঞান", 3], ["২য়", "অধ্যায় ৮ · আধুনিক পদার্থবিজ্ঞান", 4],
+  ["২য়", "অধ্যায় ৯ · পরমাণুর মডেল ও নিউক্লিয়ার", 4], ["২য়", "অধ্যায় ১০ · সেমিকন্ডাক্টর", 3],
+  ["২য়", "অধ্যায় ১১ · জ্যোতির্বিজ্ঞান", 3],
+];
+const PHYS: Unit[] = PHYS_CH.flatMap(([paper, ch, n]) => {
+  if (ch.includes("ভেক্টর")) return [
+    U("পদার্থবিজ্ঞান", "class", `পদার্থ ${paper} · ${ch} — Fast-track: Class 1–5 (2x, জানা অংশ skip) + MCQ`),
+    U("পদার্থবিজ্ঞান", "practice", `পদার্থ ${paper} · ${ch} — Fast-track: Class 6–10 MCQ/Compact প্র্যাকটিস ব্লক`),
+  ];
+  if (n <= 3 && !ch.includes("মহাকর্ষ")) return [
+    U("পদার্থবিজ্ঞান", "class", `পদার্থ ${paper} · ${ch} — Concept ক্লাস (1.75x) + 100 MCQ প্র্যাকটিস একই ব্লকে`),
+  ];
+  return [
+    U("পদার্থবিজ্ঞান", "class", `পদার্থ ${paper} · ${ch} — Concept Class 1+2 (1.5–1.75x) + ৩০ মিনিট MCQ`),
+    U("পদার্থবিজ্ঞান", "practice", `পদার্থ ${paper} · ${ch} — 100 MCQ / Compact ক্লাস প্র্যাকটিস ব্লক (${bn(n)}টা ক্লাসের বাকি অংশ)`),
+  ];
+});
+const BIO1 = ["কোষ ও এর গঠন","কোষ বিভাজন","কোষ রসায়ন","অণুজীব","শৈবাল ও ছত্রাক","ব্রায়োফাইটা ও টেরিডোফাইটা","নগ্নবীজী ও আবৃতবীজী","টিস্যু ও টিস্যুতন্ত্র","উদ্ভিদ শারীরতত্ত্ব","উদ্ভিদ প্রজনন","জীবপ্রযুক্তি","জীবের পরিবেশ ও সংরক্ষণ"];
+const BIO2 = ["প্রাণীর বিভিন্নতা ও শ্রেণিবিন্যাস","প্রাণীর পরিচিতি","মানব শারীরস্থান: পরিপাক ও শোষণ","রক্ত ও সঞ্চালন","শ্বাসক্রিয়া ও শ্বসন","বর্জ্য ও নিষ্কাশন","চলন ও অঙ্গচালনা","সমন্বয় ও নিয়ন্ত্রণ","মানবদেহের প্রতিরক্ষা","জিনতত্ত্ব ও বিবর্তন","জীবের পরিবেশ ও বিস্তার","জীববৈচিত্র্য ও সংরক্ষণ"];
+const BIO_ALL: [string, number, string][] = [
+  ...BIO1.map((c, i): [string, number, string] => ["১ম", i + 1, c]),
+  ...BIO2.map((c, i): [string, number, string] => ["২য়", i + 1, c]),
+];
+const BIO: Unit[] = [
+  ...Array.from({ length: 8 }, (_, k) => {
+    const a = BIO_ALL[k * 2]!, b = BIO_ALL[k * 2 + 1]!;
+    return U("জীববিজ্ঞান", k % 3 === 2 ? "practice" : "class",
+      `জীববিজ্ঞান ${a[0]} · অধ্যায় ${bn(a[1])} ${a[2]} + অধ্যায় ${bn(b[1])} ${b[2]} — ${k % 3 === 2 ? "MCQ প্র্যাকটিস ব্লক (ক্লাস নয়)" : "ক্লাস (1.75x) + বইয়ের লাইন + MCQ"}`);
+  }),
+  ...BIO_ALL.slice(16).map(([paper, n, c], i) => U("জীববিজ্ঞান", i % 3 === 1 ? "practice" : "class",
+    `জীববিজ্ঞান ${paper} · অধ্যায় ${bn(n)} ${c} — ${i % 3 === 1 ? "MCQ প্র্যাকটিস ব্লক (ক্লাস নয়)" : "ক্লাস (1.75x) + বইয়ের লাইন + MCQ"}`)),
+];
+const ENG_TOPICS = ["Synonym/Antonym 1","Synonym/Antonym 2","Appropriate Preposition 1","Appropriate Preposition 2","Right Form of Verb","Correction","Narration","Completing Sentence","Analogy","Translation","Spelling","Sentence Completion","Pin Point Error","Literature","Comprehension"];
+const ENG: Unit[] = ENG_TOPICS.map((t) =>
+  U("English", "english", `English · ${t} — লাইভ ক্লাস + ৩০ মিনিট প্র্যাকটিস + Vocabulary`));
+
+const SLOT4 = ["সকাল ৭:০০ – ৯:১৫", "সকাল ৯:৩০ – ১১:৪৫", "দুপুর ২:৩০ – বিকেল ৪:৪৫", "সন্ধ্যা ৫:৩০ – রাত ৭:৪৫"];
+// Exam catch-up blocks in phase 1 (slot 4 replaced): weekly 01–10 two
+// at a time (math skipped), paper finals in their 28 Dec–5 Jan window.
+const EXAM_BLOCKS: Record<string, string> = {
+  "2026-12-29": "Paper Final পরীক্ষা (ACS, ২৮ ডিসে–৫ জানু উইন্ডো) — গণিতের অংশ বাদ + ভুল দেখা",
+  "2027-01-01": "Weekly Exam 01+02 catch-up — গণিত বাদ, বাকি সব + ভুলের খাতা",
+  "2027-01-03": "Paper Final পরীক্ষা (ACS) — গণিতের অংশ বাদ + ভুল দেখা",
+  "2027-01-05": "Weekly Exam 03+04 catch-up — গণিত বাদ, বাকি সব + ভুলের খাতা",
+  "2027-01-08": "Weekly Exam 05+06 catch-up — গণিত বাদ, বাকি সব + ভুলের খাতা",
+  "2027-01-12": "Weekly Exam 07+08 catch-up — গণিত বাদ, বাকি সব + ভুলের খাতা",
+  "2027-01-15": "Weekly Exam 09+10 catch-up — গণিত বাদ, বাকি সব + ভুলের খাতা",
+};
 
 function buildPlan(): Day[] {
   const days: Day[] = [];
-  const classNo: Record<string, number> = {};
+  const queues: Record<string, Unit[]> = {
+    "রসায়ন": [...CHEM], "পদার্থবিজ্ঞান": [...PHYS],
+    "জীববিজ্ঞান": [...BIO], "English": [...ENG],
+  };
   const start = new Date("2026-12-27T12:00:00");
-  let phase1Index = 0;
   for (let i = 0; i < 34; i++) {
     const d = new Date(start.getTime() + i * 86400000);
     const date = dateKey(d);
@@ -78,61 +162,42 @@ function buildPlan(): Day[] {
     const add = (time: string, subject: string, type: BlockType, title: string) => {
       blocks.push({ id: `${date}#${seq++}`, date, time, subject, type, title });
     };
-    const classBlock = (slot: number, subject: string) => {
-      classNo[subject] = (classNo[subject] ?? 0) + 1;
-      add(SLOT_TIMES[slot]![0], subject, subject === "English" ? "english" : "class",
-        `${subject} ক্লাস ${bn(classNo[subject])} — পরের অধ্যায় (অধ্যায়ের নাম লিখে নিন)`);
-      add(SLOT_TIMES[slot]![1], subject, "practice",
-        `${subject} প্র্যাকটিস — ক্লাসের অধ্যায়ের MCQ + বইয়ের অনুশীলনী (৪৫ মিনিট)`);
+    const take = (time: string, subject: string) => {
+      const u = queues[subject]!.shift();
+      if (u) add(time, u.subject, u.type, u.title);
+      else add(time, subject, "practice", `${subject} · দুর্বল অধ্যায় MCQ প্র্যাকটিস ব্লক`);
     };
 
     if (date === "2026-12-27") {
-      // First evening, from Maghrib.
-      classNo["রসায়ন"] = 1;
-      add("মাগরিবের পর ৫:৩০ – রাত ৮:০০", "রসায়ন", "class",
-        "রসায়ন ক্লাস ১ — পরের অধ্যায় (অধ্যায়ের নাম লিখে নিন)");
-      add("রাত ৮:০০ – ৮:৪৫", "রসায়ন", "practice",
-        "রসায়ন প্র্যাকটিস — ক্লাসের অধ্যায়ের MCQ (৪৫ মিনিট)");
-      add("রাত ৯:০০ – ১০:০০", "English", "english",
-        "English ১ ঘণ্টা — Grammar (parts of speech / tense) + ২০টা Vocabulary");
-      phase1Index++;
+      take("মাগরিবের পর ৫:৩০ – রাত ৭:৪৫", "রসায়ন");
+      take("রাত ৮:০০ – ১০:০০", "English");
     } else if (phase === 1) {
-      const isFriday = d.getDay() === 5;
-      if (isFriday) {
-        // Weekly exam day: one class in the morning, exam in the afternoon.
-        classBlock(0, "রসায়ন");
-        add("দুপুর ২:৩০ – বিকেল ৪:৩০", "সব বিষয়", "weekly",
-          "উইকলি পরীক্ষা — পুরোটা দাও (গণিতের প্রশ্ন থাকলে সেগুলো বাদ, বাকি সব উত্তর করো)");
-        add("বিকেল ৪:৩০ – ৫:৩০", "সব বিষয়", "revision",
-          "উইকলি পরীক্ষার ভুল দেখা — ভুলগুলো ভুলের খাতায় লিখে রাখো (১ ঘণ্টা)");
-        add("সন্ধ্যা ৬:০০ – ৭:০০", "English", "english",
-          "English ১ ঘণ্টা — Grammar + Vocabulary + Synonym/Antonym");
-        add("রাত ৭:১৫ – ৮:০০", "জীববিজ্ঞান", "practice",
-          "জীববিজ্ঞান MCQ প্র্যাকটিস — এক অধ্যায়ের প্রশ্ন (৪৫ মিনিট)");
-      } else {
-        // 4-day rotation: Chemistry every day (restoration subject),
-        // Biology lighter (already fluent), English class every 4th day
-        // replaces one slot; other days English 1h in the evening.
-        const pattern = phase1Index % 4;
-        if (pattern === 0) { classBlock(0, "রসায়ন"); classBlock(1, "পদার্থবিজ্ঞান"); classBlock(2, "জীববিজ্ঞান"); }
-        else if (pattern === 1) { classBlock(0, "পদার্থবিজ্ঞান"); classBlock(1, "রসায়ন"); classBlock(2, "English"); }
-        else if (pattern === 2) {
-          classBlock(0, "রসায়ন");
-          add(SLOT_TIMES[1]![0], "জীববিজ্ঞান", "practice",
-            "জীববিজ্ঞান MCQ প্র্যাকটিস — দুই অধ্যায়ের প্রশ্নব্যাংক + বইয়ের লাইন (ক্লাস নয়, শুধু প্র্যাকটিস)");
-          add(SLOT_TIMES[1]![1], "জীববিজ্ঞান", "revision",
-            "জীববিজ্ঞান ভুলগুলো দেখা + কঠিন তথ্য নোট করা (৪৫ মিনিট)");
-          classBlock(2, "পদার্থবিজ্ঞান");
-        } else { classBlock(0, "জীববিজ্ঞান"); classBlock(1, "রসায়ন"); classBlock(2, "পদার্থবিজ্ঞান"); }
-        if (pattern !== 1) {
-          add("রাত ৭:০০ – ৮:০০", "English", "english",
-            "English ১ ঘণ্টা — Grammar + Vocabulary + Preposition");
-        } else {
-          add("রাত ৭:০০ – ৭:৩০", "English", "english",
-            "English Vocabulary ঝালাই — আজকের ক্লাসের শব্দগুলো (৩০ মিনিট)");
-        }
+      // 4 mixed blocks/day: Chemistry daily (restoration), English
+      // daily until its 15 live classes end (~11 Jan) then archived
+      // grammar/vocab, Physics + Biology fill the rest by remaining load.
+      const subjects: string[] = [];
+      if (queues["রসায়ন"]!.length) subjects.push("রসায়ন");
+      subjects.push("পদার্থবিজ্ঞান");
+      if (date <= "2027-01-11" && queues["English"]!.length) subjects.push("English");
+      while (subjects.length < 4) {
+        const rest = ["পদার্থবিজ্ঞান", "জীববিজ্ঞান", "রসায়ন"]
+          .filter((s) => queues[s]!.length)
+          .sort((a, b) => queues[b]!.length - queues[a]!.length);
+        subjects.push(rest[0] ?? "জীববিজ্ঞান");
       }
-      phase1Index++;
+      // Interleave so same subject is not back-to-back where possible.
+      const order = [subjects[0]!, subjects[2] ?? subjects[1]!, subjects[1]!, subjects[3] ?? subjects[0]!];
+      order.forEach((s, slot) => {
+        if (slot === 3 && EXAM_BLOCKS[date]) {
+          add(SLOT4[slot]!, "সব বিষয়", "weekly", EXAM_BLOCKS[date]!);
+        } else take(SLOT4[slot]!, s);
+      });
+      if (date > "2027-01-11") {
+        add("রাত ৮:০০ – ৯:০০", "English", "english",
+          "English ১ ঘণ্টা — Archived Grammar-এর দুর্বল টপিক + Vocabulary ঝালাই");
+      }
+      add("রাত ৯:১৫ – ৯:৪৫", "সব বিষয়", "revision",
+        "দিনের ভুলগুলো ভুলের খাতায় লেখা + কালকের অধ্যায় দেখে রাখা (৩০ মিনিট)");
     } else if (phase === 2) {
       const pairs: [string, string][] = [
         ["রসায়ন", "পদার্থবিজ্ঞান"], ["জীববিজ্ঞান", "English"], ["রসায়ন", "জীববিজ্ঞান"],
@@ -140,40 +205,23 @@ function buildPlan(): Day[] {
       ];
       const idx = Math.min(5, Math.round((d.getTime() - new Date("2027-01-19T12:00:00").getTime()) / 86400000));
       const [a, b] = pairs[idx]!;
-      add("সকাল ৭:০০ – ৯:৩০", a, "revision",
-        `${a} রিভিশন — অধ্যায় ধরে ফর্মুলা/নোট ঝালাই + বিগত বছরের MCQ`);
-      add("সকাল ১০:০০ – দুপুর ১২:৩০", b, "revision",
-        `${b} রিভিশন — অধ্যায় ধরে ফর্মুলা/নোট ঝালাই + বিগত বছরের MCQ`);
-      add("দুপুর ২:০০ – ৩:৩০", "সব বিষয়", "model",
-        "ফুল মডেল টেস্ট — চট্টগ্রাম প্যাটার্ন (English + পদার্থ + রসায়ন + জীববিজ্ঞান), সময় ধরে");
-      add("বিকেল ৪:০০ – ৫:০০", "সব বিষয়", "revision",
-        "মডেল টেস্টের ভুল দেখা — ভুলের খাতা হালনাগাদ (১ ঘণ্টা)");
-      add("সন্ধ্যা ৬:০০ – ৭:০০", "English", "english",
-        "English ১ ঘণ্টা — Vocabulary + Grammar-এর দুর্বল জায়গা");
-      add("রাত ৭:১৫ – ৮:০০", "রসায়ন", "practice",
-        "রসায়ন MCQ প্র্যাকটিস — দুর্বল অধ্যায় (৪৫ মিনিট)");
+      add(SLOT4[0]!, a, "revision", `${a} রিভিশন-১ — অধ্যায় ধরে ফর্মুলা/নোট ঝালাই + বিগত বছরের MCQ`);
+      add(SLOT4[1]!, b, "revision", `${b} রিভিশন-১ — অধ্যায় ধরে ফর্মুলা/নোট ঝালাই + বিগত বছরের MCQ`);
+      add(SLOT4[2]!, "সব বিষয়", "model",
+        idx % 2 === 0
+          ? "ACS Model Test (DU/GST, ১০–২৪ জানু উইন্ডো) — গণিত বাদ, CU প্যাটার্নে সময় ধরে"
+          : "ফুল মডেল টেস্ট — চট্টগ্রাম প্যাটার্ন (English + পদার্থ + রসায়ন + জীববিজ্ঞান)");
+      add(SLOT4[3]!, "সব বিষয়", "revision", "মডেল টেস্টের ভুল দেখা + ভুলের খাতা হালনাগাদ + দুর্বল অধ্যায়");
     } else if (phase === 3) {
-      add("সকাল ৭:০০ – ৯:০০", "রসায়ন", "revision",
-        "রসায়ন দুর্বল অধ্যায় রিভিশন — শুধু যেখানে ভুল বেশি হয়েছে");
-      add("সকাল ৯:৩০ – ১১:৩০", "পদার্থবিজ্ঞান", "revision",
-        "পদার্থবিজ্ঞান দুর্বল অধ্যায় + ফর্মুলা শিট রিভিশন");
-      add("দুপুর ১২:০০ – ১:৩০", "সব বিষয়", "model",
-        "ফুল মডেল টেস্ট — চট্টগ্রাম বিগত বছরের প্রশ্ন, পরীক্ষার সময় ধরে");
-      add("দুপুর ২:৩০ – ৩:৩০", "সব বিষয়", "revision",
-        "ভুলের খাতা পুরোটা পড়া — একই ভুল যেন আর না হয় (১ ঘণ্টা)");
-      add("বিকেল ৪:০০ – ৫:৩০", "জীববিজ্ঞান", "revision",
-        "জীববিজ্ঞান — বইয়ের লাইন ধরে দ্রুত ঝালাই (তথ্যভিত্তিক প্রশ্ন)");
-      add("সন্ধ্যা ৬:০০ – ৭:০০", "English", "english",
-        "English ১ ঘণ্টা — Synonym/Antonym + Preposition + Vocabulary");
+      add(SLOT4[0]!, "রসায়ন", "revision", "রসায়ন রিভিশন-২ — শুধু দুর্বল অধ্যায় + ফর্মুলা শিট");
+      add(SLOT4[1]!, "পদার্থবিজ্ঞান", "revision", "পদার্থবিজ্ঞান রিভিশন-২ — দুর্বল অধ্যায় + ফর্মুলা শিট");
+      add(SLOT4[2]!, "সব বিষয়", "model", "ফুল মডেল টেস্ট — চট্টগ্রাম বিগত বছরের প্রশ্ন, পরীক্ষার সময় ধরে");
+      add(SLOT4[3]!, "জীববিজ্ঞান", "revision", "জীববিজ্ঞান বইয়ের লাইন ঝালাই + English Vocabulary + ভুলের খাতা");
     } else {
-      add("সকাল ৯:০০ – ১১:০০", "সব বিষয়", "revision",
-        "হালকা রিভিশন — সব বিষয়ের ফর্মুলা শিট একবার চোখ বুলানো");
-      add("দুপুর ১২:০০ – ১:০০", "সব বিষয়", "revision",
-        "ভুলের খাতা শেষবার পড়া (১ ঘণ্টা)");
-      add("বিকেল ৪:০০ – ৫:০০", "নিজের কাজ", "other",
-        "পরীক্ষার প্রস্তুতি — প্রবেশপত্র, কলম, কেন্দ্রে যাওয়ার পথ ঠিক করে রাখা");
-      add("রাত ৯:৩০-এর মধ্যে", "নিজের কাজ", "other",
-        "তাড়াতাড়ি ঘুম — কাল ৩০ জানুয়ারি চট্টগ্রাম বিশ্ববিদ্যালয়ের পরীক্ষা 🎯");
+      add("সকাল ৯:০০ – ১১:০০", "সব বিষয়", "revision", "হালকা রিভিশন — সব বিষয়ের ফর্মুলা শিট একবার চোখ বুলানো");
+      add("দুপুর ১২:০০ – ১:০০", "সব বিষয়", "revision", "ভুলের খাতা শেষবার পড়া (১ ঘণ্টা)");
+      add("বিকেল ৪:০০ – ৫:০০", "নিজের কাজ", "other", "পরীক্ষার প্রস্তুতি — প্রবেশপত্র, কলম, কেন্দ্রে যাওয়ার পথ ঠিক করে রাখা");
+      add("রাত ৯:৩০-এর মধ্যে", "নিজের কাজ", "other", "তাড়াতাড়ি ঘুম — কাল ৩০ জানুয়ারি চট্টগ্রাম বিশ্ববিদ্যালয়ের পরীক্ষা 🎯");
     }
     days.push({ date, phase, blocks });
   }
@@ -332,14 +380,18 @@ export function RoutinePage({ token, onBack, onRequireLogin }: {
       <div className="study-card rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <h1 className="flex items-center gap-2 text-2xl font-bold">
           <CalendarDays className="text-[var(--accent)]" /> আমার রুটিন
-          <span className="rounded-full bg-[var(--accent)]/15 px-2.5 py-0.5 text-xs font-bold text-[var(--accent)]">routine-cu-v1</span>
+          <span className="rounded-full bg-[var(--accent)]/15 px-2.5 py-0.5 text-xs font-bold text-[var(--accent)]">routine-cu-v2</span>
         </h1>
         <p className="mt-1.5 leading-relaxed text-[var(--dim)]">
           লক্ষ্য: <strong className="text-[var(--text)]">৩০ জানুয়ারি ২০২৭, চট্টগ্রাম বিশ্ববিদ্যালয় A ইউনিট</strong>
           {stats.examIn > 0 ? <> — আর <strong className="text-[var(--text)]">{bn(stats.examIn)} দিন</strong> বাকি</> : null}।
           বিষয়: পদার্থবিজ্ঞান, রসায়ন, জীববিজ্ঞান, English (উচ্চতর গণিত ও লিখিত নেই)।
-          প্রতিদিন ৩টা ক্লাস (প্রতিটা আড়াই ঘণ্টা) + ক্লাসের পরপরই ৪৫ মিনিট প্র্যাকটিস + English ১ ঘণ্টা।
-          শুক্রবার উইকলি পরীক্ষা (গণিতের অংশ বাদ)। ১৮ জানুয়ারির মধ্যে সিলেবাস শেষ, তারপর দুইবার রিভিশন।
+          ACS-এর মোট ১৮১টা লাইভ ক্লাস (পদার্থ ১ম ৪৩ + ২য় ৪০, রসায়ন ১ম ১৭ + ২য় ১৯,
+          জীববিজ্ঞান ১ম ২৪ + ২য় ২৩, English ১৫)। সব ক্লাস পুরো গতিতে দেখা যাবে না বলে
+          Concept ক্লাস 1.5–1.75x গতিতে, 100 MCQ/Compact ক্লাস প্র্যাকটিস ব্লক হিসেবে,
+          ভেক্টর fast-track। প্রতিদিন ৪টা মিশ্র ব্লক, রসায়ন প্রতিদিন, English প্রতিদিন।
+          Weekly 01–10 ও Paper Final পরীক্ষার ব্লকে (গণিত বাদ)। ১৮ জানুয়ারির মধ্যে
+          সিলেবাস শেষ, তারপর দুইবার রিভিশন।
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {stats.phasePct.map((p) => (

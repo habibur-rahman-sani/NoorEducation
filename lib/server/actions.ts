@@ -7170,6 +7170,7 @@ export const Actions = {
       videos: z.array(channelVideoOutSchema),
       playlists: z.array(playlistOutSchema),
       my: z.object({
+        userId: z.number(),
         subscriptions: z.array(z.object({ channelId: z.number(), bell: z.string() })),
         reactions: z.array(z.object({ videoId: z.number(), value: z.number() })),
         watchLaterIds: z.array(z.number()),
@@ -7255,6 +7256,7 @@ export const Actions = {
         ))),
         playlists: playlists.map((p) => toPlaylistOut(p, itemsByPlaylist.get(p.id) ?? [])),
         my: {
+          userId: uid,
           subscriptions: mySubs.map((s) => ({ channelId: s.channelId, bell: s.bell })),
           reactions: reactions.filter((r) => r.userId === uid)
             .map((r) => ({ videoId: r.videoId, value: r.value })),
